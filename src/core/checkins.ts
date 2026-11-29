@@ -1,7 +1,10 @@
 // Check-in DMs for quiet members (pure). docs/SPEC.md §9: who is due one, which
 // event to mention, the order they're sent in, and the message itself.
 import { DateTime } from 'luxon';
-import { EVENT_ZONE } from './inviteEvent.js';
+
+// Edmonton time. Alberta is on UTC-6 all year from 2026 (tz 2026e); a fixed offset
+// keeps the daily run's time right on hosts whose Node has older time zone data.
+const EVENT_ZONE = 'UTC-6';
 
 const DAY_MS = 24 * 3600_000;
 /** Quiet this long before a check-in. */

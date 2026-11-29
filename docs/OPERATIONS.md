@@ -64,7 +64,6 @@ The free server has 512 MB. There's no build on the server any more; the bot its
 | `Discord rate-limited DMs: all DMs paused for an hour` | DMs resume by themselves after an hour. Colours still come off meanwhile; the log says the DM was skipped. |
 | `check-ins: no upcoming scheduled event, so no DMs today` | Normal: create a scheduled event (Server name → Create Event) and the next daily run uses it. |
 | `check-ins: a DM failed, stopping for today` | Discord refused a DM (often a rate limit). It tries again tomorrow; if it keeps happening, set `CHECKIN_DMS=off` and tell the developer. |
-| `invite event: invite tracking is OFF` | Give the bot's role **Manage Server** (README, invite event). It checks again every hour. |
 | `bot is not in GUILD_ID` | Invite the bot to the server, or fix `GUILD_ID`. |
 | Server keeps restarting with no clear error | It may be out of memory. Check the panel's memory graph. |
 | Console shows `npm install` (the `\|/-` spinner), or "stopped for using too much CPU" | The server is still on `main`. Switch it to the `deploy` branch (above). |

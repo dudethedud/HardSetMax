@@ -9,5 +9,5 @@ export function fillEmojis(template: string, lookup: (name: string) => string | 
   return template.replace(TOKEN, (_, name: string, fallback: string) => lookup(name) ?? fallback);
 }
 
-/** The server's place badge emojis (1st to 10th), by name: used by the donation panel and the invite leaderboard. */
+/** The server's place badge emojis (1st to 10th), by name: used by the donation panel's top donors. */
 export const PLACE_EMOJI_NAMES = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'] as const;

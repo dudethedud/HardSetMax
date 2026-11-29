@@ -2,8 +2,8 @@
 // without the command's default permission, but every handler re-checks here,
 // because server owners can override command permissions in Integrations settings.
 //
-//   everyone:      any member, inside the server (the invite event's public commands)
-//   manage-server: Manage Server, Administrator, or the owner (invite event staff)
+//   everyone:      any member, inside the server (/checkins)
+//   manage-server: Manage Server, Administrator, or the owner (no command uses it now)
 //   admin:         Administrator, or the owner
 //   owner:         only the server owner
 
