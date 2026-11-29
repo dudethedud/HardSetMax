@@ -10,8 +10,7 @@ Discord bot for one server: reppers (members with an unlock role, given by other
 5. If the spec is unclear, **ask** rather than guessing, and note the answer in `docs/DECISIONS.md`.
 
 ## Non-negotiable rules
-- **Commands are admin-only** except the invite event's (SPEC §8) and `/checkins` (§9): guild-only (`setContexts(Guild)`), `default_member_permissions` Administrator via `defineCommand`, plus a runtime check (`src/core/access.ts`). Members only use the menu dropdowns, the Donate button, the check-in DM's Stop button and the public `/invites`, `/leaderboard`, `/invite-link` and `/checkins`; `/invite-event` is for Manage Server staff.
-- **Never DM members about the invite event.** Its posts go to the leaderboard channel and the staff log.
+- **Commands are admin-only** except `/checkins` (SPEC §9): guild-only (`setContexts(Guild)`), `default_member_permissions` Administrator via `defineCommand`, plus a runtime check (`src/core/access.ts`). Members only use the menu dropdowns, the Donate button, the check-in DM's Stop button and the public `/checkins`.
 - **Every DM goes through the shared queue in `services/dm.ts`** (SPEC §10: 3 s apart, 30 an hour, paused an hour on a DM rate limit); check-in DMs also check the opt-out there. Colour removals keep the mass-removal brake (SPEC §3).
 - **Check-in DMs:** keep the limits (SPEC §9): once a day, at most 20 per run, a random 5–10 minutes apart, stop on any rate limit or error, one per member per 14 days and one until they're active again, and only when a scheduled event is coming up.
 - **The bot never creates, edits or deletes roles.** It only gives and takes the colour roles admins put in menus. Roles with moderator/admin permissions can never be colours.
@@ -33,7 +32,7 @@ TypeScript (strict), Node 22+, discord.js v14, Prisma + PostgreSQL (Supabase), V
 src/
   core/        pure rules + tests (colours, access, banner checks)
   discord/     client, commands/, interactions
-  services/    colour menus, donations, Ko-fi webhook server, invite event, check-ins, dm (the check-in DM helper), member list, banner download, gateway-leader, shutdown
+  services/    colour menus, donations, Ko-fi webhook server, check-ins, dm (the check-in DM helper), member list, banner download, gateway-leader, shutdown
   db/          prisma client, connection, migrate (applies migrations without the Prisma CLI)
   deploy.ts    entry of the one-file bundle: migrate, then start
   cli/         register-commands
