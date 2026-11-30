@@ -9,6 +9,7 @@ import { CHECKIN_STOP_ID, DmQueue } from './dm.js';
 
 const url = process.env['TEST_DATABASE_URL'];
 const GUILD = '900000000000000001';
+const LOG = '900000000000000061';
 const DAY = 24 * 3600_000;
 // Thursday Dec 10 2026, 1 PM Edmonton (UTC-6): after noon, so the daily run is due.
 const NOW = new Date('2026-12-10T19:00:00Z');
@@ -20,7 +21,8 @@ describe.skipIf(!url)('check-in DMs', () => {
   const db: Db = createDb({ connectionString: url }, 3);
 
   beforeEach(async () => {
-    await db.$transaction([db.memberActivity.deleteMany(), db.checkinState.deleteMany()]);
+    await db.$transaction([db.memberActivity.deleteMany(), db.checkinState.deleteMany(), db.settings.deleteMany()]);
+    await db.settings.create({ data: { guildId: GUILD, logChannelId: LOG } });
   });
   afterAll(() => db.$disconnect());
 
@@ -36,8 +38,14 @@ describe.skipIf(!url)('check-in DMs', () => {
     const events = new Collection<string, { name: string; scheduledStartAt: Date | null; status: GuildScheduledEventStatus }>();
     events.set('e1', { name: 'Movie Night', scheduledStartAt: new Date(NOW.getTime() + 2 * DAY), status: GuildScheduledEventStatus.Scheduled });
     const guild = { id: GUILD, scheduledEvents: { fetch: () => Promise.resolve(events) }, members: { fetch: () => Promise.resolve(members) } } as unknown as Guild;
+    /** Embeds posted to the log channel. */
+    const logged: { title?: string; description?: string }[] = [];
     const client = {
       rest,
+      channels: {
+        fetch: (cid: string) =>
+          Promise.resolve(cid === LOG ? { isSendable: () => true, send: (o: { embeds: { toJSON(): { title?: string; description?: string } }[] }) => (logged.push(o.embeds[0]!.toJSON()), Promise.resolve({})) } : null),
+      },
       users: {
         send: (userId: string, o: { content: string; components: { toJSON(): { components: { custom_id: string }[] } }[] }) => {
           failFor.get(userId)?.();
@@ -48,7 +56,7 @@ describe.skipIf(!url)('check-in DMs', () => {
     } as unknown as Client;
     // The real DM queue, on the test clock (its 3-second gap doesn't really wait).
     const dmQueue = new DmQueue(client, db, pino({ level: 'silent' }), () => clock.now.getTime(), () => Promise.resolve());
-    const service = new CheckinService(dmQueue, GUILD, db, pino({ level: 'silent' }), opts.enabled ?? true, () => clock.now, (ms) => (waits.push(ms), Promise.resolve()), () => 0.5);
+    const service = new CheckinService(dmQueue, client, GUILD, db, pino({ level: 'silent' }), opts.enabled ?? true, () => clock.now, (ms) => (waits.push(ms), Promise.resolve()), () => 0.5);
     /** Someone talked `daysAgo` days ago (saved the way the bot saves them). */
     const talked = async (n: number, daysAgo: number) => {
       const at = clock.now;
@@ -59,7 +67,7 @@ describe.skipIf(!url)('check-in DMs', () => {
     };
     // Tracking started long ago unless a test says otherwise.
     const trackingFrom = (daysAgo: number) => db.checkinState.create({ data: { guildId: GUILD, trackingStartedAt: new Date(NOW.getTime() - daysAgo * DAY) } });
-    return { service, guild, clock, dms, waits, failFor, rest, members, events, addMember, talked, trackingFrom };
+    return { logged, service, guild, clock, dms, waits, failFor, rest, members, events, addMember, talked, trackingFrom };
   }
 
   it('notes when members talk (never what), ignoring bots, webhooks, system messages and other servers', async () => {
@@ -86,7 +94,7 @@ describe.skipIf(!url)('check-in DMs', () => {
     await t.service.setOptOut(id(3), true); // opted out: no
     await t.talked(4, 8); // quiet: yes
     const run = await t.service.run(t.guild);
-    expect(run).toEqual({ due: 2, sent: 2, closed: 0, becameActive: 0, stopped: null });
+    expect(run).toMatchObject({ due: 2, sent: 2, closed: 0, becameActive: 0, stopped: null });
     // Most recently quiet first.
     expect(t.dms.map((d) => d.userId)).toEqual([id(4), id(1)]);
     expect(t.dms[0]!.content).toBe(`Hey! It's been a bit, we miss you at Soft Hearts ♡ **Movie Night** is on <t:${Math.floor((NOW.getTime() + 2 * DAY) / 1000)}:F>, come say hi!\n-# Don't want these? Tap below.`);
@@ -131,7 +139,7 @@ describe.skipIf(!url)('check-in DMs', () => {
     await t.talked(1, 10);
     t.events.clear();
     t.events.set('past', { name: 'Old', scheduledStartAt: new Date(NOW.getTime() - DAY), status: GuildScheduledEventStatus.Completed });
-    expect(await t.service.run(t.guild)).toEqual({ due: 0, sent: 0, closed: 0, becameActive: 0, stopped: null });
+    expect(await t.service.run(t.guild)).toMatchObject({ due: 0, sent: 0, closed: 0, becameActive: 0, stopped: null });
     expect(t.dms).toHaveLength(0);
   });
 
@@ -219,5 +227,55 @@ describe.skipIf(!url)('check-in DMs', () => {
     expect(await new DmQueue(client, db, pino({ level: 'silent' })).send(id(1), { content: 'hi' }, 'checkin')).toEqual({ status: 'opted-out' });
     await t.service.setOptOut(id(1), false);
     expect(await t.service.status(id(1))).toMatchObject({ optedOut: false });
+  });
+
+  it('posts a summary of each run to the log channel: who was DMed, closed DMs, who talked first', async () => {
+    const t = setup();
+    await t.trackingFrom(60);
+    [1, 2, 3].forEach((n) => t.addMember(n));
+    await t.talked(1, 8);
+    await t.talked(2, 9);
+    await t.talked(3, 10);
+    t.failFor.set(id(2), () => {
+      throw closedDms();
+    });
+    await t.service.run(t.guild);
+    const summary = t.logged.find((e) => e.title?.startsWith('💌'))!;
+    expect(summary.title).toBe('💌 Check-ins · about Movie Night');
+    expect(summary.description).toBe(`**DMed (2):** <@${id(1)}> <@${id(3)}>\n**DMs closed (1):** <@${id(2)}>`);
+
+    // A day when nobody is due: nothing is posted.
+    const quiet = setup();
+    await quiet.service.run(quiet.guild);
+    expect(quiet.logged).toHaveLength(0);
+  });
+
+  it('logs members who come back after a check-in, once', async () => {
+    const t = setup();
+    await t.trackingFrom(60);
+    t.addMember(1);
+    await t.talked(1, 10);
+    await t.service.run(t.guild);
+    t.logged.length = 0;
+    // They talk again an hour later: logged, with when they were DMed.
+    t.clock.now = new Date(NOW.getTime() + 3600_000);
+    t.service.noteMessage({ guildId: GUILD, author: { id: id(1), bot: false } as never, webhookId: null, system: false });
+    await t.service.flush();
+    expect(t.logged).toEqual([{ color: 0x57f287, title: '💬 Back after a check-in (1)', description: `<@${id(1)}> · DMed <t:${Math.floor(NOW.getTime() / 1000)}:R>` }]);
+    // Talking more isn't news.
+    t.service.noteMessage({ guildId: GUILD, author: { id: id(1), bot: false } as never, webhookId: null, system: false });
+    await t.service.flush();
+    expect(t.logged).toHaveLength(1);
+  });
+
+  it('logs opt-out changes (and how), but not repeats', async () => {
+    const t = setup();
+    await t.service.setOptOut(id(1), true, 'button');
+    await t.service.setOptOut(id(1), true, 'command'); // already off
+    await t.service.setOptOut(id(1), false, 'command');
+    expect(t.logged.map((e) => e.description)).toEqual([
+      `🔕 <@${id(1)}> turned check-ins **off** with the Stop button in a check-in DM`,
+      `🔔 <@${id(1)}> turned check-ins **on** with /checkins on`,
+    ]);
   });
 });
