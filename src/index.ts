@@ -64,7 +64,7 @@ const client = createClient();
 const dms = new DmQueue(client, db, log);
 const colours = new ColourMenuService(client, env.GUILD_ID, db, log, dms);
 const donations = new DonationService(client, env.GUILD_ID, db, log);
-const checkins = new CheckinService(dms, env.GUILD_ID, db, log, env.CHECKIN_DMS === 'on');
+const checkins = new CheckinService(dms, client, env.GUILD_ID, db, log, env.CHECKIN_DMS === 'on');
 const ctx: AppContext = { env, log, db, client, colours, donations, checkins };
 
 // Steps run in order: stop taking Ko-fi donations before the database closes.

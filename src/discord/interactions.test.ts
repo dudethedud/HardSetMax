@@ -69,7 +69,7 @@ describe('interactions', () => {
     const edit = vi.fn(() => Promise.resolve());
     const c = { ...ctx(), checkins: { setOptOut } } as unknown as AppContext;
     await handleInteraction(base({ isButton: () => true, customId: 'checkins:stop', guildId: null, guild: null, inCachedGuild: () => false, inGuild: () => false, reply, message: { edit } }), c);
-    expect(setOptOut).toHaveBeenCalledWith('u1', true);
+    expect(setOptOut).toHaveBeenCalledWith('u1', true, 'button');
     expect(reply).toHaveBeenCalledWith({ content: 'Done! No more check-ins ♡ Turn them back on with /checkins on' });
     expect(edit).toHaveBeenCalledWith({ components: [] });
   });

@@ -81,8 +81,13 @@ export function nextEvent<T extends ScheduledEventInfo>(events: readonly T[], no
 }
 
 /** The check-in DM. The date is a Discord timestamp, so everyone sees it in their own time zone. */
+/** An event name safe to show in bold: Markdown characters escaped, whitespace collapsed. */
+function safeName(eventName: string): string {
+  return eventName.replace(/[*_~`|>\\]/g, (c) => `\\${c}`).replace(/\s+/g, ' ').trim();
+}
+
 export function checkinText(eventName: string, startAt: Date): string {
-  const name = eventName.replace(/[*_~`|>\\]/g, (c) => `\\${c}`).replace(/\s+/g, ' ').trim();
+  const name = safeName(eventName);
   return `Hey! It's been a bit, we miss you at Soft Hearts ♡ **${name}** is on <t:${Math.floor(startAt.getTime() / 1000)}:F>, come say hi!\n-# Don't want these? Tap below.`;
 }
 
@@ -90,4 +95,43 @@ export function checkinText(eventName: string, startAt: Date): string {
 export function runDay(now: Date): { day: string; dueNow: boolean } {
   const local = DateTime.fromJSDate(now, { zone: EVENT_ZONE });
   return { day: local.toISODate()!, dueNow: local.hour >= RUN_AFTER_HOUR };
+}
+
+// ---- Staff log ----
+
+export interface RunReport {
+  event: string;
+  due: number;
+  sentTo: readonly string[];
+  closedFor: readonly string[];
+  /** Due, but they talked again while the run was going. */
+  activeAgain: readonly string[];
+  stopped: string | null;
+}
+
+const mentions = (ids: readonly string[]) => ids.map((id) => `<@${id}>`).join(' ');
+
+/** The log channel's summary of a daily run, or null when nobody was due (nothing worth posting). */
+export function runSummary(r: RunReport): { title: string; description: string } | null {
+  const tried = r.sentTo.length + r.closedFor.length + r.activeAgain.length;
+  if (!tried && !r.stopped) return null;
+  const lines: string[] = [];
+  if (r.sentTo.length) lines.push(`**DMed (${r.sentTo.length}):** ${mentions(r.sentTo)}`);
+  if (r.closedFor.length) lines.push(`**DMs closed (${r.closedFor.length}):** ${mentions(r.closedFor)}`);
+  if (r.activeAgain.length) lines.push(`**Talked again before their turn (${r.activeAgain.length}):** ${mentions(r.activeAgain)}`);
+  const left = r.due - tried;
+  if (left > 0) lines.push(`**Still due, for another day:** ${left}`);
+  if (r.stopped) lines.push(`**Stopped early:** ${r.stopped}`);
+  return { title: `💌 Check-ins · about ${safeName(r.event)}`, description: lines.join('\n') };
+}
+
+export interface ActivityRow {
+  userId: string;
+  lastMessageAt: Date | null;
+  lastCheckinAt: Date | null;
+}
+
+/** From the rows as they were before saving new messages: who is talking for the first time since their check-in. */
+export function cameBack(rows: readonly ActivityRow[]): { userId: string; checkinAt: Date }[] {
+  return rows.filter((r) => r.lastCheckinAt && (!r.lastMessageAt || r.lastMessageAt < r.lastCheckinAt)).map((r) => ({ userId: r.userId, checkinAt: r.lastCheckinAt! }));
 }

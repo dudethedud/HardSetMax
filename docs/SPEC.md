@@ -91,6 +91,7 @@ A friendly DM to members who've gone quiet, about the server's next event, with 
 - **The DM:** "Hey! It's been a bit, we miss you at Soft Hearts ♡ **[event name]** is on [date/time], come say hi!" and "-# Don't want these? Tap below." The date is a Discord timestamp, shown in each member's own time zone. Button **Stop these DMs** (fixed custom ID `checkins:stop`, works after restarts).
 - **Closed DMs:** skipped quietly, no retries: it counts as their check-in until they're active again.
 - **Opt-out:** the button sets `checkinOptOut` and answers "Done! No more check-ins ♡ Turn them back on with /checkins on", then removes itself from the DM. `/checkins on|off|status` (everyone, private).
+- **Staff log** (the `/colours log-channel`, mentions never ping): after each run that DMed anyone, **💌 Check-ins · about [event]** listing who was DMed, whose DMs were closed, who talked again before their turn, how many are still due and whether it stopped early; **💬 Back after a check-in** when someone talks for the first time since their check-in (batched with the 5-minute saves); **🔕/🔔** when someone turns check-ins off or on, and how (the DM's button or `/checkins`), only when it actually changes. Discord doesn't tell bots whether a DM was read.
 - `CHECKIN_DMS=off` stops all check-ins; message times are still noted and opt-outs still work. Colour-removal DMs (§3) are separate and not affected by the check-in opt-out.
 
 ## 10. DM limits

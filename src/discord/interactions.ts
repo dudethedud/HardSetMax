@@ -81,7 +81,7 @@ async function handleButton(interaction: ButtonInteraction, ctx: AppContext): Pr
 /** "Stop these DMs" under a check-in DM (works in DMs, and after restarts). */
 async function handleCheckinStop(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
   try {
-    await ctx.checkins.setOptOut(interaction.user.id, true);
+    await ctx.checkins.setOptOut(interaction.user.id, true, 'button');
     await interaction.reply({ content: OPTED_OUT_TEXT, ...(interaction.inGuild() ? { flags: MessageFlags.Ephemeral } : {}) });
     // Take the button off the DM so it isn't tapped twice.
     if (!interaction.inGuild()) await interaction.message.edit({ components: [] }).catch(() => undefined);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkinDue, checkinOrder, checkinText, dmGap, lastActiveAt, nextEvent, runDay, type CheckinFacts } from './checkins.js';
+import { cameBack, checkinDue, checkinOrder, checkinText, dmGap, lastActiveAt, nextEvent, runDay, runSummary, type CheckinFacts } from './checkins.js';
 
 const DAY = 24 * 3600_000;
 const now = new Date('2026-12-10T20:00:00Z');
@@ -82,5 +82,27 @@ describe('the event and the message', () => {
     expect(runDay(new Date('2026-12-10T17:59:00Z'))).toEqual({ day: '2026-12-10', dueNow: false });
     expect(runDay(new Date('2026-12-10T18:00:00Z'))).toEqual({ day: '2026-12-10', dueNow: true });
     expect(runDay(new Date('2026-12-11T05:00:00Z'))).toEqual({ day: '2026-12-10', dueNow: true });
+  });
+});
+
+describe('staff log', () => {
+  it('summarises a run; nothing when nobody was due', () => {
+    expect(runSummary({ event: 'Movie *Night*', due: 5, sentTo: ['1', '2'], closedFor: ['3'], activeAgain: ['4'], stopped: 'DM limit (paused)' })).toEqual({
+      title: '💌 Check-ins · about Movie \\*Night\\*',
+      description: '**DMed (2):** <@1> <@2>\n**DMs closed (1):** <@3>\n**Talked again before their turn (1):** <@4>\n**Still due, for another day:** 1\n**Stopped early:** DM limit (paused)',
+    });
+    expect(runSummary({ event: 'x', due: 0, sentTo: [], closedFor: [], activeAgain: [], stopped: null })).toBeNull();
+  });
+
+  it('came back = talking for the first time since their check-in', () => {
+    const d = (n: number) => new Date(Date.UTC(2026, 11, n));
+    expect(
+      cameBack([
+        { userId: 'quiet-since', lastMessageAt: d(1), lastCheckinAt: d(5) },
+        { userId: 'never-talked', lastMessageAt: null, lastCheckinAt: d(5) },
+        { userId: 'already-back', lastMessageAt: d(6), lastCheckinAt: d(5) },
+        { userId: 'no-checkin', lastMessageAt: d(1), lastCheckinAt: null },
+      ]).map((b) => b.userId),
+    ).toEqual(['quiet-since', 'never-talked']);
   });
 });

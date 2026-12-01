@@ -2,8 +2,10 @@
 // (timestamps only, saved in batches), and once a day DMs up to 20 members who've
 // been quiet a week, about the server's next scheduled event, 5–10 minutes apart.
 // Members can opt out with the DM's button or /checkins. Rules are in core/checkins.ts.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, GuildScheduledEventStatus, type Guild, type Message } from 'discord.js';
-import { checkinDue, checkinOrder, checkinText, dmGap, MAX_PER_RUN, nextEvent, runDay, type CheckinFacts } from '../core/checkins.js';
+// The log channel gets a summary of each run, who came back after a check-in, and
+// opt-out changes (mentions only, no pings).
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, GuildScheduledEventStatus, type Client, type Guild, type Message } from 'discord.js';
+import { cameBack, checkinDue, checkinOrder, checkinText, dmGap, MAX_PER_RUN, nextEvent, runDay, runSummary, type CheckinFacts } from '../core/checkins.js';
 import type { Db } from '../db/prisma.js';
 import type { CheckinState } from '../generated/prisma/client.js';
 import type { Logger } from '../logger.js';
@@ -18,7 +20,17 @@ export interface CheckinRun {
   becameActive: number;
   /** Why the run stopped early, if it did. */
   stopped: string | null;
+  /** Who was DMed, whose DMs were closed, and who talked again before their turn. */
+  sentTo: string[];
+  closedFor: string[];
+  activeAgain: string[];
 }
+
+/** How a member changed their check-in setting (for the log). */
+export type OptOutVia = 'button' | 'command';
+
+/** Soft blue, like the donation panel. */
+const BLUE = 0x8ec5ff;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -30,6 +42,7 @@ export class CheckinService {
   constructor(
     /** Every DM goes through the shared queue (opt-out, limits, rate-limit pause). */
     private readonly dms: DmQueue,
+    private readonly client: Client,
     private readonly guildId: string,
     private readonly db: Db,
     private readonly log: Logger,
@@ -57,20 +70,41 @@ export class CheckinService {
     if (!this.#seen.size) return 0;
     const batch = [...this.#seen];
     this.#seen.clear();
+    let back: ReturnType<typeof cameBack>;
     try {
+      // Who's talking for the first time since their check-in (read before saving).
+      back = cameBack(await this.db.memberActivity.findMany({ where: { userId: { in: batch.map(([id]) => id) }, lastCheckinAt: { not: null } }, select: { userId: true, lastMessageAt: true, lastCheckinAt: true } }));
       await this.db.$transaction(batch.map(([userId, at]) => this.db.memberActivity.upsert({ where: { userId }, create: { userId, lastMessageAt: at }, update: { lastMessageAt: at } })));
     } catch (err) {
       // Put them back (unless newer ones came in meanwhile) and try again next time.
       for (const [userId, at] of batch) if (!this.#seen.has(userId)) this.#seen.set(userId, at);
       throw err;
     }
+    if (back.length) {
+      await this.#logEmbed(
+        new EmbedBuilder()
+          .setColor(0x57f287)
+          .setTitle(`💬 Back after a check-in (${back.length})`)
+          .setDescription(back.map((b) => `<@${b.userId}> · DMed <t:${Math.floor(b.checkinAt.getTime() / 1000)}:R>`).join('\n').slice(0, 4000)),
+      );
+    }
     return batch.length;
   }
 
   // ---- Opt-out ----
 
-  async setOptOut(userId: string, optOut: boolean): Promise<void> {
+  async setOptOut(userId: string, optOut: boolean, via: OptOutVia = 'command'): Promise<void> {
+    const before = await this.db.memberActivity.findUnique({ where: { userId }, select: { checkinOptOut: true, lastCheckinAt: true } });
     await this.db.memberActivity.upsert({ where: { userId }, create: { userId, checkinOptOut: optOut }, update: { checkinOptOut: optOut } });
+    // Only real changes are logged (turning off when already off isn't news).
+    if ((before?.checkinOptOut ?? false) === optOut) return;
+    const how = via === 'button' ? 'with the Stop button in a check-in DM' : `with /checkins ${optOut ? 'off' : 'on'}`;
+    const last = before?.lastCheckinAt ? ` · last check-in <t:${Math.floor(before.lastCheckinAt.getTime() / 1000)}:R>` : '';
+    await this.#logEmbed(
+      new EmbedBuilder()
+        .setColor(optOut ? 0x99aab5 : BLUE)
+        .setDescription(`${optOut ? '🔕' : '🔔'} <@${userId}> turned check-ins **${optOut ? 'off' : 'on'}** ${how}${last}`),
+    );
   }
 
   async status(userId: string): Promise<{ optedOut: boolean; lastCheckinAt: Date | null }> {
@@ -110,7 +144,7 @@ export class CheckinService {
   async #run(guild: Guild, state: CheckinState): Promise<CheckinRun> {
     await this.flush();
     const now = this.now();
-    const result: CheckinRun = { due: 0, sent: 0, closed: 0, becameActive: 0, stopped: null };
+    const result: CheckinRun = { due: 0, sent: 0, closed: 0, becameActive: 0, stopped: null, sentTo: [], closedFor: [], activeAgain: [] };
 
     // No real upcoming event, no DMs.
     const events = await guild.scheduledEvents.fetch();
@@ -145,6 +179,7 @@ export class CheckinService {
       // The run takes hours: skip anyone who has talked since it started.
       if (await this.#activeSince(c.userId, now)) {
         result.becameActive++;
+        result.activeAgain.push(c.userId);
         continue;
       }
       tried++;
@@ -162,10 +197,29 @@ export class CheckinService {
       if (dm.status === 'opted-out') continue;
       // Closed DMs count as their check-in: no retries until they're active again.
       await this.db.memberActivity.upsert({ where: { userId: c.userId }, create: { userId: c.userId, lastCheckinAt: now }, update: { lastCheckinAt: now } });
-      if (dm.status === 'sent') result.sent++;
-      else result.closed++;
+      if (dm.status === 'sent') {
+        result.sent++;
+        result.sentTo.push(c.userId);
+      } else {
+        result.closed++;
+        result.closedFor.push(c.userId);
+      }
     }
     this.log.info({ event: event.name, due: result.due, sent: result.sent, dmsClosed: result.closed, becameActive: result.becameActive, stopped: result.stopped }, `check-ins: sent ${result.sent} DM${result.sent === 1 ? '' : 's'} today`);
+    const summary = runSummary({ event: event.name, due: result.due, sentTo: result.sentTo, closedFor: result.closedFor, activeAgain: result.activeAgain, stopped: result.stopped });
+    if (summary) await this.#logEmbed(new EmbedBuilder().setColor(BLUE).setTitle(summary.title).setDescription(summary.description.slice(0, 4000)).setTimestamp(now));
     return result;
+  }
+
+  /** Posts to the log channel (/colours log-channel), if one is set. Mentions in it never ping. */
+  async #logEmbed(embed: EmbedBuilder): Promise<void> {
+    try {
+      const settings = await this.db.settings.findUnique({ where: { guildId: this.guildId } });
+      if (!settings?.logChannelId) return;
+      const channel = await this.client.channels.fetch(settings.logChannelId).catch(() => null);
+      if (channel?.isSendable()) await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    } catch (err) {
+      this.log.warn({ err }, "check-ins: couldn't post to the log channel");
+    }
   }
 }
