@@ -43,8 +43,10 @@ import type { EconomySettings, ShopRole } from '../generated/prisma/client.js';
 import type { Logger } from '../logger.js';
 import { boardMessage, type Currency } from '../discord/economyUi.js';
 
-/** Unpredictable numbers for the games (crypto, not Math.random). */
-const cryptoRandom = () => randomInt(0, 2 ** 48) / 2 ** 48;
+/** The biggest range Node's crypto.randomInt accepts (max − min must be under 2^48). */
+const RANDOM_RANGE = 2 ** 48 - 1;
+/** Unpredictable numbers in [0, 1) for the games (crypto, not Math.random). */
+export const cryptoRandom = (): number => randomInt(0, RANDOM_RANGE) / RANDOM_RANGE;
 /** Unfinished blackjack hands older than this are finished (stood) when the player starts another. */
 const BLACKJACK_STALE_MS = 15 * 60_000;
 /** The leaderboard is checked every minute; this often even when nothing changed (to repost it if deleted). */
