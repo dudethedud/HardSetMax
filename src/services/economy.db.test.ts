@@ -4,7 +4,7 @@ import { pino } from 'pino';
 import { Collection, PermissionFlagsBits, PermissionsBitField, type Client, type GuildMember, type Role } from 'discord.js';
 import { MAX_BALANCE } from '../core/economy.js';
 import { createDb, type Db } from '../db/prisma.js';
-import { EconomyService } from './economy.js';
+import { EconomyService, cryptoRandom } from './economy.js';
 
 const url = process.env['TEST_DATABASE_URL'];
 const GUILD = '900000000000000001';
@@ -316,5 +316,21 @@ describe.skipIf(!url)('economy', () => {
     // Staff picked another channel: the setting doesn't take it back on the next start.
     await db.economySettings.update({ where: { guildId: GUILD }, data: { leaderboardChannelId: '900000000000000081' } });
     expect((await t.service.load(BOARD)).leaderboardChannelId).toBe('900000000000000081');
+  });
+
+  it('the real random numbers work (no fixed numbers): every game runs', async () => {
+    for (let i = 0; i < 1000; i++) {
+      const r = cryptoRandom();
+      expect(r).toBeGreaterThanOrEqual(0);
+      expect(r).toBeLessThan(1);
+    }
+    const t = setup();
+    const real = new EconomyService({ guilds: { cache: new Map() } } as unknown as Client, GUILD, db, pino({ level: 'silent' }), () => t.clock.now);
+    await t.fund(A, 1_000_000n);
+    expect(await real.coinflip(A, '1k', 'heads')).toMatchObject({ ok: true });
+    expect(await real.dice(A, '1k')).toMatchObject({ ok: true });
+    expect(await real.slots(A, '1k')).toMatchObject({ ok: true });
+    expect(await real.startBlackjack(A, '1k')).toMatchObject({ ok: true });
+    expect(await real.work(A)).toMatchObject({ ok: true });
   });
 });
