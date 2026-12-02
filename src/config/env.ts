@@ -3,6 +3,8 @@ import 'dotenv/config';
 import { z } from 'zod';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'must be a Discord ID');
+/** An optional setting where an empty value (`NAME=` in .env) means "not set". */
+const optional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((v) => (v === '' ? undefined : v), schema.optional());
 
 const EnvSchema = z.object({
   DISCORD_TOKEN: z.string().min(1),
@@ -23,6 +25,9 @@ const EnvSchema = z.object({
   SERVER_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   // Check-in DMs for quiet members (docs/SPEC.md §9). "off" stops all check-ins.
   CHECKIN_DMS: z.enum(['on', 'off']).default('on'),
+  // Economy (docs/SPEC.md §11): the live leaderboard's channel, used when none is set
+  // with /economy leaderboard-channel (that command still overrides it).
+  ECONOMY_LEADERBOARD_CHANNEL_ID: optional(snowflake),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

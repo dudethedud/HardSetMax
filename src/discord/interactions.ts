@@ -7,7 +7,7 @@ import { DONATE_BUTTON_ID } from '../services/donations.js';
 import { CHECKIN_STOP_ID } from '../services/dm.js';
 import { OPTED_OUT_TEXT } from './commands/checkins.js';
 import { animation, bagView, shopView } from './commands/economy.js';
-import { BAG_TITLE_ID, BLACKJACK_PREFIX, ENERGY_PREFIX, SHOP_PREFIX, blackjackBox, blackjackRevealFrames, workBox, type ShopTab } from './economyUi.js';
+import { BAG_TITLE_PREFIX, BLACKJACK_PREFIX, ENERGY_PREFIX, SHOP_PREFIX, blackjackBox, blackjackRevealFrames, workBox, type ShopTab } from './economyUi.js';
 import { COMMANDS_BY_NAME } from './commands/index.js';
 import type { AppContext } from './commands/types.js';
 
@@ -22,7 +22,7 @@ function accessOf(interaction: ChatInputCommandInteraction | AutocompleteInterac
 }
 
 export async function handleInteraction(interaction: Interaction, ctx: AppContext): Promise<void> {
-  if (interaction.isStringSelectMenu()) return interaction.customId === BAG_TITLE_ID ? handleTitlePick(interaction, ctx) : handleMenuPick(interaction, ctx);
+  if (interaction.isStringSelectMenu()) return interaction.customId.startsWith(BAG_TITLE_PREFIX) ? handleTitlePick(interaction, ctx) : handleMenuPick(interaction, ctx);
   if (interaction.isButton()) return handleButton(interaction, ctx);
   if (interaction.isAutocomplete()) return handleAutocomplete(interaction, ctx);
   if (!interaction.isChatInputCommand()) return;
@@ -126,13 +126,20 @@ async function handleBlackjack(interaction: ButtonInteraction, ctx: AppContext):
 
 const TABS: readonly ShopTab[] = ['items', 'titles', 'roles'];
 
-/** Shop tabs ("shop:tab:<tab>") and buy buttons ("shop:buy:item:<id>", "shop:buy:title:<id>", "shop:buy:role:<roleId>"). */
+/** Someone pressed a button on another member's (public) shop or bag. */
+const NOT_YOURS = "That's someone else's ♡ open your own with /shop or /inventory.";
+
+/** Shop tabs ("shop:<owner>:tab:<tab>") and buy buttons ("shop:<owner>:buy:item|title|role:<id>"). Only the owner can use them. */
 async function handleShop(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
-  if (!interaction.inCachedGuild() || interaction.guildId !== ctx.env.GUILD_ID) {
+  const [, owner = '', kind, a = '', b = ''] = interaction.customId.split(':');
+  if (!interaction.inCachedGuild() || interaction.guildId !== ctx.env.GUILD_ID || !/^\d{17,20}$/.test(owner)) {
     await interaction.reply({ content: 'This button no longer works.', flags: MessageFlags.Ephemeral });
     return;
   }
-  const [, kind, a = '', b = ''] = interaction.customId.split(':');
+  if (interaction.user.id !== owner) {
+    await interaction.reply({ content: NOT_YOURS, flags: MessageFlags.Ephemeral });
+    return;
+  }
   try {
     let tab: ShopTab = 'items';
     let notice: { ok: boolean; text: string } | undefined;
@@ -174,6 +181,10 @@ async function handleEnergy(interaction: ButtonInteraction, ctx: AppContext): Pr
 
 /** Choosing a title to wear in /inventory. */
 async function handleTitlePick(interaction: StringSelectMenuInteraction, ctx: AppContext): Promise<void> {
+  if (interaction.user.id !== interaction.customId.slice(BAG_TITLE_PREFIX.length)) {
+    await interaction.reply({ content: NOT_YOURS, flags: MessageFlags.Ephemeral });
+    return;
+  }
   try {
     const value = interaction.values[0] ?? 'none';
     const r = await ctx.economy.wearTitle(interaction.user.id, value === 'none' ? null : value);

@@ -91,4 +91,17 @@ describe('interactions', () => {
     expect(work).not.toHaveBeenCalled();
     expect(reply).toHaveBeenCalledWith(expect.objectContaining({ content: "That's not your energy drink ☕", flags: 64 }));
   });
+
+  it("someone else's (public) shop or bag: a private no, nothing bought", async () => {
+    const reply = vi.fn(() => Promise.resolve());
+    const buyItem = vi.fn();
+    const wearTitle = vi.fn();
+    const c = { ...ctx(), economy: { buyItem, wearTitle } } as unknown as AppContext;
+    await handleInteraction(base({ isButton: () => true, customId: 'shop:100000000000000099:buy:item:charm', reply }), c);
+    await handleInteraction(base({ isStringSelectMenu: () => true, customId: 'inv:title:100000000000000099', values: ['king'], reply }), c);
+    expect(buyItem).not.toHaveBeenCalled();
+    expect(wearTitle).not.toHaveBeenCalled();
+    expect(reply).toHaveBeenCalledTimes(2);
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ content: "That's someone else's ♡ open your own with /shop or /inventory.", flags: 64 }));
+  });
 });

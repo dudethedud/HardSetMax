@@ -104,31 +104,31 @@ describe('economy panels', () => {
     expect(ids(frames[1]!)).toEqual([]);
   });
 
-  it('shop: tabs, one row per thing with a buy button beside it; unaffordable and owned are greyed out', () => {
+  it('shop: whose it is, tabs, one row per thing with a buy button beside it; unaffordable and owned are greyed out', () => {
     const d = { balance: 60_000n, items: new Map([['charm', 2], ['title:star', 1]]), wearing: TITLES[0]!, roles: [{ roleId: '55', price: 50_000_000_000n, blurb: 'shiny', owned: false }] };
-    const items = shopBox('items', d, c, { ok: true, text: 'bought 🍀 **lucky charm**!' });
-    expect(text(items)).toContain('## 🛍️ the shop ✧˚₊\n-# wallet: 🪙 **60K** pawcoins\n✅ bought 🍀 **lucky charm**!');
+    const items = shopBox('items', d, c, '42', { ok: true, text: 'bought 🍀 **lucky charm**!' });
+    expect(text(items)).toContain("## 🛍️ the shop ✧˚₊\n-# <@42>'s wallet: 🪙 **60K** pawcoins\n✅ bought 🍀 **lucky charm**!");
     expect(text(items)).toContain('**🍀 lucky charm**  ・  🪙 `50K`\n-# your next /work pays 2× · you have 2');
     const b = ids(items);
     expect(b.slice(0, 3)).toEqual([
-      { id: 'shop:tab:items', disabled: true, label: 'items' },
-      { id: 'shop:tab:titles', disabled: false, label: 'titles' },
-      { id: 'shop:tab:roles', disabled: false, label: 'roles' },
+      { id: 'shop:42:tab:items', disabled: true, label: 'items' },
+      { id: 'shop:42:tab:titles', disabled: false, label: 'titles' },
+      { id: 'shop:42:tab:roles', disabled: false, label: 'roles' },
     ]);
-    expect(b.find((x) => x.id === 'shop:buy:item:charm')).toEqual({ id: 'shop:buy:item:charm', disabled: false, label: 'buy' });
-    expect(b.find((x) => x.id === 'shop:buy:item:insurance')!.disabled).toBe(true); // 1M > 60K
-    const titles = shopBox('titles', d, c);
+    expect(b.find((x) => x.id === 'shop:42:buy:item:charm')).toEqual({ id: 'shop:42:buy:item:charm', disabled: false, label: 'buy' });
+    expect(b.find((x) => x.id === 'shop:42:buy:item:insurance')!.disabled).toBe(true); // 1M > 60K
+    const titles = shopBox('titles', d, c, '42');
     expect(text(titles)).toContain('**🌟 rising star**  ・  🪙 `1M`\n-# wearing ✓');
-    expect(ids(titles).find((x) => x.id === 'shop:buy:title:star')).toEqual({ id: 'shop:buy:title:star', disabled: true, label: 'owned' });
-    expect(text(shopBox('roles', d, c))).toContain('<@&55>  ・  🪙 `50B`\n-# shiny');
-    expect(text(shopBox('roles', { ...d, roles: [] }, c))).toContain('no roles for sale yet ♡');
+    expect(ids(titles).find((x) => x.id === 'shop:42:buy:title:star')).toEqual({ id: 'shop:42:buy:title:star', disabled: true, label: 'owned' });
+    expect(text(shopBox('roles', d, c, '42'))).toContain('<@&55>  ・  🪙 `50B`\n-# shiny');
+    expect(text(shopBox('roles', { ...d, roles: [] }, c, '42'))).toContain('no roles for sale yet ♡');
   });
 
   it('bag: item counts and a menu to wear a title', () => {
-    const b = bagBox({ balance: 5n, items: new Map([['energy', 3], ['title:king', 1]]), titles: [TITLES[3]!], wearing: null }, c);
+    const b = bagBox({ balance: 5n, items: new Map([['energy', 3], ['title:king', 1]]), titles: [TITLES[3]!], wearing: null }, c, '42');
     expect(text(b)).toContain('☕ **energy drink** × 3');
-    expect(ids(b).map((x) => x.id)).toEqual(['inv:title']);
-    expect(text(bagBox({ balance: 0n, items: new Map(), titles: [], wearing: null }, c))).toContain('nothing yet ♡');
+    expect(ids(b).map((x) => x.id)).toEqual(['inv:title:42']);
+    expect(text(bagBox({ balance: 0n, items: new Map(), titles: [], wearing: null }, c, '42'))).toContain('nothing yet ♡');
   });
 
   it('the live leaderboard', () => {

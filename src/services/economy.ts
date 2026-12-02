@@ -88,8 +88,13 @@ export class EconomyService {
 
   // ---- Settings ----
 
-  async load(): Promise<EconomySettings> {
+  /** Reads the settings; `defaultBoardChannelId` (ECONOMY_LEADERBOARD_CHANNEL_ID) is used when no leaderboard channel is set yet. */
+  async load(defaultBoardChannelId?: string | null): Promise<EconomySettings> {
     this.#settings = await this.db.economySettings.upsert({ where: { guildId: this.guildId }, create: { guildId: this.guildId }, update: {} });
+    if (defaultBoardChannelId && !this.#settings.leaderboardChannelId) {
+      this.#settings = await this.db.economySettings.update({ where: { guildId: this.guildId }, data: { leaderboardChannelId: defaultBoardChannelId, leaderboardMessageId: null } });
+      this.log.info({ channelId: defaultBoardChannelId }, 'economy: leaderboard channel set from ECONOMY_LEADERBOARD_CHANNEL_ID');
+    }
     return this.#settings;
   }
 
