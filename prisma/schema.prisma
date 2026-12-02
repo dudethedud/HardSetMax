@@ -132,6 +132,8 @@ model EconomyAccount {
   lastWorkAt  DateTime?
   /** Shifts worked: decides the job (promotions). */
   shifts      Int       @default(0)
+  /** The title they wear (core/economy.ts TITLES id), shown on /balance and the leaderboard. */
+  title       String?
   createdAt   DateTime  @default(now())
 
   @@index([balance])
@@ -162,4 +164,22 @@ model BlackjackGame {
   createdAt DateTime @default(now())
 
   @@index([userId, finished])
+}
+
+// What members own from the shop: item counts ("charm", "energy", "saver",
+// "insurance") and titles ("title:king", count 1).
+model InventoryItem {
+  userId String
+  itemId String
+  count  Int    @default(0)
+
+  @@id([userId, itemId])
+}
+
+// Roles admins sell in the shop (existing roles only; the bot never creates or edits roles).
+model ShopRole {
+  roleId    String   @id
+  price     BigInt
+  blurb     String?
+  createdAt DateTime @default(now())
 }

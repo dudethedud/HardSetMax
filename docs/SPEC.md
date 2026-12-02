@@ -50,12 +50,12 @@ All under `/colours`, guild-only, hidden from everyone without Administrator (`d
 | `/colours log-channel [channel]` | Where removals and donations are logged; empty turns it off |
 | `/donations setup\|goal\|donor-role\|add\|remove\|list\|reset` | The donation panel (§7) |
 
-`/checkins` (§9) and the economy's `/balance`, `/daily`, `/work`, `/give`, `/coinflip`, `/dice`, `/slots` and `/blackjack` (§11) are the exception: they're for everyone (`/economy` stays admin-only). They're still guild-only and re-checked at runtime.
+`/checkins` (§9) and the economy's `/balance`, `/daily`, `/work`, `/give`, `/shop`, `/inventory`, `/coinflip`, `/dice`, `/slots` and `/blackjack` (§11) are the exception: they're for everyone (`/economy` stays admin-only). They're still guild-only and re-checked at runtime.
 
 The `menu` option autocompletes menu titles (for admins only).
 
 ## 5. Data
-Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); the economy's `EconomyAccount`, `EconomySettings` and `BlackjackGame` (§11). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
+Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); the economy's `EconomyAccount`, `EconomySettings`, `BlackjackGame`, `InventoryItem` and `ShopRole` (§11). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
 
 ## 6. Running
 - Only one copy connects to Discord at a time (`gateway-leader` Postgres advisory lock).
@@ -118,4 +118,10 @@ A just-for-fun money game: earn with `/daily` and `/work`, gamble in the casino,
 - **Everything is a components v2 box** (heading, divider, body, small print, buttons inside), green for wins, red for losses, gold for promotions and jackpots.
 - **Money is safe:** a bet is taken in one conditional update (`balance >= bet`), so two quick commands can't spend the same coins; daily and work claims and blackjack actions apply only if nothing changed since they were read; each game is settled in the database **before** its animation plays, so a crash mid-animation loses nothing.
 - **Live leaderboard** (`/economy leaderboard-channel`): one box message, `## 🪙 Richest in the server`, the top 10 as `<badge> @user - **1.25T** pawcoins` with the server's `first`…`tenth` emojis. Checked every minute and **edited only when the top 10 changed**; reposted if deleted (checked at least every 15 minutes). No pings.
-- **Admin** (`/economy`, Administrator): `casino-channel`, `leaderboard-channel`, `give`, `take` (never below 0), `currency name emoji` (default 🪙 pawcoins), `status`, `reset confirm:RESET` (wipes every balance, job, streak and open hand).
+- **Shop** (`/shop`, private): tabs for **items**, **titles** and **roles**; each thing is its own row with a **buy** button beside it (greyed out when you can't afford it or already own it), and the wallet and the last purchase shown at the top. Buttons use fixed IDs (`shop:tab:<tab>`, `shop:buy:item|title|role:<id>`).
+  - **Items** (up to 99 each): ☕ energy drink 25K (skip a /work break once: a button on the break message, only the owner can press it), 🍀 lucky charm 50K (next /work pays 2×), 🔥 streak saver 250K (keeps the daily streak after a missed day, used automatically), 🛡️ insurance 1M (half back on the next lost bet, used automatically).
+  - **Titles** (owned once; buying one puts it on): 🌟 rising star 1M, 🎲 high roller 1B, 💎 diamond paws 100B, 👑 casino king 1T, 🌌 legend 1Qa. The worn title shows on `/balance`, and its emoji next to your name on the leaderboard.
+  - **Roles:** existing roles staff put on sale with `/economy shop-role role price [description]` (at most 10; removed with `shop-role-remove`, buyers keep them). Same safety checks as colour roles (no moderator/admin permissions, below the bot, not bot-managed), checked when added and when bought. The role is paid for first and refunded if Discord won't give it.
+- **`/inventory`** (private): item counts, and a menu to wear a title (or none).
+- **Look:** every panel is a components v2 container in the server's soft style: lowercase headings with ✧˚₊, pastel accents (blue, mint for wins, rose for losses, butter for jackpots and promotions, lilac for the shop and bag), big `# +11K 🪙` amounts, small `-#` print, and buttons and menus inside the panel. `/balance` shows the member's avatar beside the balance.
+- **Admin** (`/economy`, Administrator): `casino-channel`, `leaderboard-channel`, `give`, `take` (never below 0), `currency name emoji` (default 🪙 pawcoins), `shop-role`, `shop-role-remove`, `status`, `reset confirm:RESET` (wipes every balance, job, streak, item, title and open hand; shop roles stay on sale and bought roles stay on members).

@@ -12,6 +12,8 @@ describe('commands', () => {
       ['daily', 'everyone'],
       ['work', 'everyone'],
       ['give', 'everyone'],
+      ['shop', 'everyone'],
+      ['inventory', 'everyone'],
       ['coinflip', 'everyone'],
       ['dice', 'everyone'],
       ['slots', 'everyone'],
@@ -25,7 +27,7 @@ describe('commands', () => {
     }
     expect((COMMANDS[1]!.data.options ?? []).map((o) => o.name)).toEqual(['setup', 'goal', 'banner', 'tier', 'donor-role', 'add', 'remove', 'list', 'reset']);
     expect((COMMANDS[2]!.data.options ?? []).map((o) => o.name)).toEqual(['on', 'off', 'status']);
-    expect((COMMANDS.at(-1)!.data.options ?? []).map((o) => o.name)).toEqual(['casino-channel', 'leaderboard-channel', 'give', 'take', 'currency', 'status', 'reset']);
+    expect((COMMANDS.at(-1)!.data.options ?? []).map((o) => o.name)).toEqual(['casino-channel', 'leaderboard-channel', 'give', 'take', 'currency', 'shop-role', 'shop-role-remove', 'status', 'reset']);
   });
 
   it('has the menu, unlock-role, post and log-channel commands', () => {

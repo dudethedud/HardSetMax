@@ -1,7 +1,7 @@
 // Needs a real Postgres with migrations applied: set TEST_DATABASE_URL to run.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { pino } from 'pino';
-import type { Client } from 'discord.js';
+import { Collection, PermissionFlagsBits, PermissionsBitField, type Client, type GuildMember, type Role } from 'discord.js';
 import { MAX_BALANCE } from '../core/economy.js';
 import { createDb, type Db } from '../db/prisma.js';
 import { EconomyService } from './economy.js';
@@ -17,7 +17,7 @@ describe.skipIf(!url)('economy', () => {
   const db: Db = createDb({ connectionString: url }, 3);
 
   beforeEach(async () => {
-    await db.$transaction([db.blackjackGame.deleteMany(), db.economyAccount.deleteMany(), db.economySettings.deleteMany()]);
+    await db.$transaction([db.blackjackGame.deleteMany(), db.inventoryItem.deleteMany(), db.shopRole.deleteMany(), db.economyAccount.deleteMany(), db.economySettings.deleteMany()]);
   });
   afterAll(() => db.$disconnect());
 
@@ -201,5 +201,109 @@ describe.skipIf(!url)('economy', () => {
     t.posted.clear();
     await t.service.refreshBoard(true);
     expect(live()).toHaveLength(1);
+  });
+
+  describe('shop', () => {
+    it('items: bought with money, counted in the bag; not without the money', async () => {
+      const t = setup();
+      await t.fund(A, 60_000n);
+      expect(await t.service.buyItem(A, 'charm')).toMatchObject({ ok: true });
+      expect(await t.service.buyItem(A, 'charm')).toMatchObject({ ok: false });
+      const bag = await t.service.bag(A);
+      expect(bag.balance).toBe(10_000n);
+      expect(bag.items.get('charm')).toBe(1);
+      expect(await t.service.buyItem(A, 'nope')).toMatchObject({ ok: false });
+    });
+
+    it('lucky charm doubles the next shift, then is gone', async () => {
+      const t = setup();
+      await t.fund(A, 50_000n);
+      await t.service.buyItem(A, 'charm');
+      t.rolls.push(0, 0);
+      expect(await t.service.work(A)).toMatchObject({ ok: true, pay: 1_000n, charm: true });
+      t.later(HOUR);
+      expect(await t.service.work(A)).toMatchObject({ ok: true, pay: 500n, charm: false });
+    });
+
+    it('energy drink: work again on a break, once per drink', async () => {
+      const t = setup();
+      await t.fund(A, 25_000n);
+      await t.service.buyItem(A, 'energy');
+      await t.service.work(A);
+      expect(await t.service.work(A)).toMatchObject({ ok: false, energyLeft: 1 });
+      expect(await t.service.work(A, { energy: true })).toMatchObject({ ok: true, energy: true });
+      expect(await t.service.work(A, { energy: true })).toMatchObject({ ok: false, energyLeft: 0 });
+    });
+
+    it('streak saver keeps the streak after a missed day (used automatically)', async () => {
+      const t = setup();
+      await t.fund(A, 250_000n);
+      await t.service.buyItem(A, 'saver');
+      await t.service.daily(A);
+      t.later(25 * HOUR);
+      await t.service.daily(A); // streak 2
+      t.later(60 * HOUR); // missed a day
+      expect(await t.service.daily(A)).toMatchObject({ ok: true, streak: 3, saved: true, reward: 12_000n });
+      t.later(60 * HOUR); // missed again, no saver left
+      expect(await t.service.daily(A)).toMatchObject({ ok: true, streak: 1, saved: false });
+    });
+
+    it('insurance pays half back on a lost bet, once', async () => {
+      const t = setup();
+      await t.fund(A, 1_010_000n);
+      await t.service.buyItem(A, 'insurance');
+      t.rolls.push(0.9, 0.9); // two losses
+      expect(await t.service.coinflip(A, '10k', 'heads')).toMatchObject({ ok: true, paid: 0n, insured: 5_000n, balance: 5_000n });
+      await t.fund(A, 10_000n);
+      expect(await t.service.coinflip(A, '10k', 'heads')).toMatchObject({ ok: true, paid: 0n, insured: 0n, balance: 0n });
+    });
+
+    it('titles: buying one puts it on; owned once; wear or take off; shown on the leaderboard', async () => {
+      const t = setup();
+      await t.fund(A, 2_000_000n);
+      expect(await t.service.buyTitle(A, 'star')).toMatchObject({ ok: true });
+      expect(await t.service.buyTitle(A, 'star')).toMatchObject({ ok: false });
+      expect((await t.service.profile(A)).title?.name).toBe('rising star');
+      expect((await t.service.richest())[0]).toMatchObject({ userId: A, title: 'star' });
+      expect(await t.service.wearTitle(A, null)).toMatchObject({ ok: true });
+      expect((await t.service.profile(A)).title).toBeNull();
+      expect(await t.service.wearTitle(A, 'king')).toMatchObject({ ok: false }); // not owned
+    });
+
+    it('roles: staff sell safe roles; buying gives the role; refunded if Discord refuses', async () => {
+      const t = setup();
+      const memberRoles = new Collection<string, unknown>();
+      const roles = new Collection<string, Role>();
+      let refuse = false;
+      const guild = { id: GUILD, roles: { cache: roles }, members: { me: { roles: { highest: { position: 50 } } } } };
+      const role = (id: string, perms = 0n) => {
+        const r = { id, guild, managed: false, position: 10, permissions: new PermissionsBitField(perms) } as unknown as Role;
+        roles.set(id, r);
+        return r;
+      };
+      const member = {
+        id: A,
+        guild,
+        roles: { cache: memberRoles, add: (id: string) => (refuse ? Promise.reject(new Error('Missing Permissions')) : (memberRoles.set(id, {}), Promise.resolve())) },
+      } as unknown as GuildMember;
+
+      expect(await t.service.addShopRole(role('700', PermissionFlagsBits.BanMembers), 1_000n, null)).toMatchObject({ ok: false });
+      expect(await t.service.addShopRole(role('701'), 50_000n, 'shiny')).toEqual({ ok: true });
+      expect((await t.service.shopRoles()).map((r) => r.roleId)).toEqual(['701']);
+
+      await t.fund(A, 60_000n);
+      expect(await t.service.buyRole(member, '701')).toMatchObject({ ok: true });
+      expect(memberRoles.has('701')).toBe(true);
+      expect(await t.service.balanceOf(A)).toBe(10_000n);
+      expect(await t.service.buyRole(member, '701')).toMatchObject({ ok: false }); // already has it
+
+      await t.service.addShopRole(role('702'), 5_000n, null);
+      refuse = true;
+      expect(await t.service.buyRole(member, '702')).toMatchObject({ ok: false });
+      expect(await t.service.balanceOf(A)).toBe(10_000n); // refunded
+
+      expect(await t.service.removeShopRole('701')).toBe(true);
+      expect(await t.service.removeShopRole('701')).toBe(false);
+    });
   });
 });

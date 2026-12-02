@@ -3,10 +3,20 @@
 // in the database before any animation plays, in single conditional updates, so a
 // crash or two quick clicks can never lose or double money. Rules: core/economy.ts.
 import { randomInt } from 'node:crypto';
-import type { Client } from 'discord.js';
+import type { Client, GuildMember, Role } from 'discord.js';
+import { assignableRoleError } from './roleSafety.js';
 import {
   MAX_BALANCE,
+  MAX_ITEM_STACK,
+  MAX_SHOP_ROLES,
   MIN_BET,
+  TITLES,
+  itemById,
+  streakWouldBreak,
+  titleById,
+  titleKey,
+  type ItemId,
+  type Title,
   coinflip as flip,
   daily as dailyRule,
   dealerPlay,
@@ -29,7 +39,7 @@ import {
 } from '../core/economy.js';
 import { fillEmojis } from '../core/emojiText.js';
 import type { Db } from '../db/prisma.js';
-import type { EconomySettings } from '../generated/prisma/client.js';
+import type { EconomySettings, ShopRole } from '../generated/prisma/client.js';
 import type { Logger } from '../logger.js';
 import { boardMessage, type Currency } from '../discord/economyUi.js';
 
@@ -54,6 +64,8 @@ export interface BlackjackView {
   dealerSteps: string[][];
   outcome: BlackjackOutcome | null;
   paid: bigint;
+  /** Paid back by insurance on a loss. */
+  insured: bigint;
   balance: bigint;
   canDouble: boolean;
 }
@@ -141,31 +153,59 @@ export class EconomyService {
 
   // ---- Balance, daily, work, give ----
 
-  async profile(userId: string): Promise<{ balance: bigint; rank: number | null; job: Job; next: Job | null; shifts: number; streak: number }> {
+  async profile(userId: string): Promise<{ balance: bigint; rank: number | null; job: Job; next: Job | null; shifts: number; streak: number; title: Title | null }> {
     const a = await this.#ensure(userId);
     const higher = a.balance > 0n ? await this.db.economyAccount.count({ where: { balance: { gt: a.balance } } }) : null;
-    return { balance: a.balance, rank: higher === null ? null : higher + 1, job: jobFor(a.shifts), next: nextJob(a.shifts), shifts: a.shifts, streak: a.dailyStreak };
+    return {
+      balance: a.balance,
+      rank: higher === null ? null : higher + 1,
+      job: jobFor(a.shifts),
+      next: nextJob(a.shifts),
+      shifts: a.shifts,
+      streak: a.dailyStreak,
+      title: titleById(a.title) ?? null,
+    };
   }
 
-  async daily(userId: string): Promise<({ ok: true; reward: bigint; streak: number; balance: bigint } | { ok: false; nextAt: Date })> {
+  async daily(userId: string): Promise<({ ok: true; reward: bigint; streak: number; balance: bigint; saved: boolean } | { ok: false; nextAt: Date })> {
     const a = await this.#ensure(userId);
     const now = this.now();
-    const r = dailyRule(a.lastDailyAt, a.dailyStreak, now);
+    // A streak saver keeps the streak going if they missed a day.
+    const canSave = streakWouldBreak(a.lastDailyAt, a.dailyStreak, now) && (await this.itemCount(userId, 'saver')) > 0;
+    const r = dailyRule(a.lastDailyAt, a.dailyStreak, now, canSave);
     if (!r.ok) return r;
     // Claimed once: the update only happens if nobody claimed since we looked.
     const { count } = await this.db.economyAccount.updateMany({ where: { userId, lastDailyAt: a.lastDailyAt }, data: { lastDailyAt: now, dailyStreak: r.streak } });
     if (!count) return { ok: false, nextAt: new Date(now.getTime() + 24 * 3600_000) };
-    return { ok: true, reward: r.reward, streak: r.streak, balance: await this.#credit(userId, r.reward) };
+    const saved = !!r.saved && (await this.#consume(userId, 'saver'));
+    return { ok: true, reward: r.reward, streak: r.streak, saved, balance: await this.#credit(userId, r.reward) };
   }
 
-  async work(userId: string): Promise<({ ok: true; job: Job; pay: bigint; shifts: number; promotedTo: Job | null; next: Job | null; balance: bigint } | { ok: false; nextAt: Date })> {
+  /** A shift. On break, `energy` drinks an energy drink to work anyway. A lucky charm doubles the pay. */
+  async work(
+    userId: string,
+    opts: { energy?: boolean } = {},
+  ): Promise<
+    | { ok: true; job: Job; pay: bigint; shifts: number; promotedTo: Job | null; next: Job | null; balance: bigint; charm: boolean; energy: boolean }
+    | { ok: false; nextAt: Date; energyLeft: number }
+  > {
     const a = await this.#ensure(userId);
     const now = this.now();
-    const r = workRule(a.lastWorkAt, a.shifts, now, this.random());
-    if (!r.ok) return r;
+    let r = workRule(a.lastWorkAt, a.shifts, now, this.random());
+    let drank = false;
+    if (!r.ok && opts.energy && (await this.#consume(userId, 'energy'))) {
+      drank = true;
+      r = workRule(null, a.shifts, now, this.random());
+    }
+    if (!r.ok) return { ...r, energyLeft: await this.itemCount(userId, 'energy') };
     const { count } = await this.db.economyAccount.updateMany({ where: { userId, lastWorkAt: a.lastWorkAt, shifts: a.shifts }, data: { lastWorkAt: now, shifts: r.shifts } });
-    if (!count) return { ok: false, nextAt: new Date(now.getTime() + 3600_000) };
-    return { ...r, next: nextJob(r.shifts), balance: await this.#credit(userId, r.pay) };
+    if (!count) {
+      if (drank) await this.#addItem(userId, 'energy', 1);
+      return { ok: false, nextAt: new Date(now.getTime() + 3600_000), energyLeft: await this.itemCount(userId, 'energy') };
+    }
+    const charm = await this.#consume(userId, 'charm');
+    const pay = charm ? r.pay * 2n : r.pay;
+    return { ...r, pay, charm, energy: drank, next: nextJob(r.shifts), balance: await this.#credit(userId, pay) };
   }
 
   async give(fromId: string, toId: string, input: string, toIsBot: boolean): Promise<{ ok: true; amount: bigint; balance: bigint } | Fail> {
@@ -187,8 +227,9 @@ export class EconomyService {
     if (!placed.ok) return placed;
     const r = flip(side, this.random());
     const paid = payout(placed.bet, r.multiplier);
-    const balance = await this.#credit(userId, paid);
-    return { ok: true as const, bet: placed.bet, side, result: r.result, win: r.win, paid, balance: paid ? balance : await this.balanceOf(userId) };
+    await this.#credit(userId, paid);
+    const insured = await this.#insurance(userId, placed.bet, paid);
+    return { ok: true as const, bet: placed.bet, side, result: r.result, win: r.win, paid, insured, balance: await this.balanceOf(userId) };
   }
 
   async dice(userId: string, input: string) {
@@ -197,7 +238,8 @@ export class EconomyService {
     const r = rollDice(this.random(), this.random());
     const paid = payout(placed.bet, r.multiplier);
     await this.#credit(userId, paid);
-    return { ok: true as const, bet: placed.bet, you: r.you, bot: r.bot, outcome: r.outcome, paid, balance: await this.balanceOf(userId) };
+    const insured = await this.#insurance(userId, placed.bet, paid);
+    return { ok: true as const, bet: placed.bet, you: r.you, bot: r.bot, outcome: r.outcome, paid, insured, balance: await this.balanceOf(userId) };
   }
 
   async slots(userId: string, input: string) {
@@ -207,7 +249,8 @@ export class EconomyService {
     const { multiplier, label } = slotsMultiplier(reels);
     const paid = payout(placed.bet, multiplier);
     await this.#credit(userId, paid);
-    return { ok: true as const, bet: placed.bet, reels, label, paid, balance: await this.balanceOf(userId) };
+    const insured = await this.#insurance(userId, placed.bet, paid);
+    return { ok: true as const, bet: placed.bet, reels, label, paid, insured, balance: await this.balanceOf(userId) };
   }
 
   // ---- Blackjack ----
@@ -271,8 +314,9 @@ export class EconomyService {
       data: { finished: true, player: player.join(','), dealer: played.dealer.join(','), deck: played.deck.join(','), bet },
     });
     if (count) await this.#credit(userId, paid);
+    const insured = count ? await this.#insurance(userId, bet, paid) : 0n;
     const view = await this.#view(gameId);
-    return count ? { ...view, dealerSteps: steps, outcome, paid } : view;
+    return count ? { ...view, dealerSteps: steps, outcome, paid, insured, balance: await this.balanceOf(userId) } : view;
   }
 
   async #view(gameId: number): Promise<BlackjackView> {
@@ -290,9 +334,112 @@ export class EconomyService {
       dealerSteps: g.finished ? [dealer] : [],
       outcome: settled?.outcome ?? null,
       paid: settled ? payout(g.bet, settled.multiplier) : 0n,
+      insured: 0n,
       balance: await this.balanceOf(g.userId),
       canDouble: !g.finished && player.length === 2,
     };
+  }
+
+  // ---- Items, titles and the shop ----
+
+  async itemCount(userId: string, itemId: string): Promise<number> {
+    return (await this.db.inventoryItem.findUnique({ where: { userId_itemId: { userId, itemId } }, select: { count: true } }))?.count ?? 0;
+  }
+
+  async #addItem(userId: string, itemId: string, n: number): Promise<void> {
+    await this.db.inventoryItem.upsert({ where: { userId_itemId: { userId, itemId } }, create: { userId, itemId, count: n }, update: { count: { increment: n } } });
+  }
+
+  /** Uses up one of an item, if they have one (in one step). */
+  async #consume(userId: string, itemId: ItemId): Promise<boolean> {
+    const { count } = await this.db.inventoryItem.updateMany({ where: { userId, itemId, count: { gte: 1 } }, data: { count: { decrement: 1 } } });
+    return count === 1;
+  }
+
+  /** Insurance on a lost bet pays half back (used up automatically). */
+  async #insurance(userId: string, bet: bigint, paid: bigint): Promise<bigint> {
+    if (paid > 0n || !(await this.#consume(userId, 'insurance'))) return 0n;
+    const back = bet / 2n;
+    await this.#credit(userId, back);
+    return back;
+  }
+
+  /** What they own: item counts, titles, and the one they wear. */
+  async bag(userId: string): Promise<{ balance: bigint; items: Map<string, number>; titles: Title[]; wearing: Title | null }> {
+    const a = await this.#ensure(userId);
+    const rows = await this.db.inventoryItem.findMany({ where: { userId, count: { gt: 0 } } });
+    const items = new Map(rows.map((r) => [r.itemId, r.count]));
+    return { balance: a.balance, items, titles: TITLES.filter((t) => items.has(titleKey(t.id))), wearing: titleById(a.title) ?? null };
+  }
+
+  async buyItem(userId: string, itemId: string): Promise<{ ok: true; text: string } | Fail> {
+    const item = itemById(itemId);
+    if (!item) return { ok: false, error: 'That item isn’t in the shop any more.' };
+    await this.#ensure(userId);
+    if ((await this.itemCount(userId, item.id)) >= MAX_ITEM_STACK) return { ok: false, error: `You already have ${MAX_ITEM_STACK} ${item.name}s ♡` };
+    if (!(await this.#debit(userId, item.price))) return { ok: false, error: `You need **${formatShort(item.price)}** for a ${item.name}.` };
+    await this.#addItem(userId, item.id, 1);
+    return { ok: true, text: `bought ${item.emoji} **${item.name}**! you have ${await this.itemCount(userId, item.id)} now` };
+  }
+
+  /** Buying a title also puts it on. */
+  async buyTitle(userId: string, titleId: string): Promise<{ ok: true; text: string } | Fail> {
+    const title = titleById(titleId);
+    if (!title) return { ok: false, error: 'That title isn’t in the shop any more.' };
+    await this.#ensure(userId);
+    if ((await this.itemCount(userId, titleKey(title.id))) > 0) return { ok: false, error: `You already own ${title.emoji} **${title.name}**. Wear it from /inventory.` };
+    if (!(await this.#debit(userId, title.price))) return { ok: false, error: `You need **${formatShort(title.price)}** for ${title.emoji} ${title.name}.` };
+    await this.#addItem(userId, titleKey(title.id), 1);
+    await this.db.economyAccount.update({ where: { userId }, data: { title: title.id } });
+    this.#boardDirty = true;
+    return { ok: true, text: `you're now ${title.emoji} **${title.name}**! ✧˚₊` };
+  }
+
+  async wearTitle(userId: string, titleId: string | null): Promise<{ ok: true; text: string } | Fail> {
+    const title = titleId ? titleById(titleId) : null;
+    if (titleId && (!title || (await this.itemCount(userId, titleKey(title.id))) === 0)) return { ok: false, error: "You don't own that title." };
+    await this.#ensure(userId);
+    await this.db.economyAccount.update({ where: { userId }, data: { title: title?.id ?? null } });
+    this.#boardDirty = true;
+    return { ok: true, text: title ? `wearing ${title.emoji} **${title.name}** ✧˚₊` : 'title taken off' };
+  }
+
+  async shopRoles(): Promise<ShopRole[]> {
+    return this.db.shopRole.findMany({ orderBy: [{ price: 'asc' }, { createdAt: 'asc' }] });
+  }
+
+  /** Staff put an existing role on sale. Same safety rules as colour roles. */
+  async addShopRole(role: Role, price: bigint, blurb: string | null): Promise<{ ok: true } | Fail> {
+    const unsafe = await assignableRoleError(role);
+    if (unsafe) return { ok: false, error: unsafe };
+    const exists = await this.db.shopRole.findUnique({ where: { roleId: role.id } });
+    if (!exists && (await this.db.shopRole.count()) >= MAX_SHOP_ROLES) return { ok: false, error: `The shop holds at most ${MAX_SHOP_ROLES} roles. Remove one first.` };
+    await this.db.shopRole.upsert({ where: { roleId: role.id }, create: { roleId: role.id, price, blurb }, update: { price, blurb } });
+    return { ok: true };
+  }
+
+  async removeShopRole(roleId: string): Promise<boolean> {
+    return (await this.db.shopRole.deleteMany({ where: { roleId } })).count === 1;
+  }
+
+  /** Buys a shop role: paid first, refunded if Discord won't give it. */
+  async buyRole(member: GuildMember, roleId: string): Promise<{ ok: true; text: string } | Fail> {
+    const listing = await this.db.shopRole.findUnique({ where: { roleId } });
+    const role = member.guild.roles.cache.get(roleId);
+    if (!listing || !role) return { ok: false, error: 'That role isn’t for sale any more.' };
+    if (member.roles.cache.has(roleId)) return { ok: false, error: `You already have <@&${roleId}> ♡` };
+    const unsafe = await assignableRoleError(role);
+    if (unsafe) return { ok: false, error: 'That role can’t be given out right now. Staff have to fix it.' };
+    await this.#ensure(member.id);
+    if (!(await this.#debit(member.id, listing.price))) return { ok: false, error: `You need **${formatShort(listing.price)}** for <@&${roleId}>.` };
+    try {
+      await member.roles.add(roleId, 'Bought in the economy shop');
+    } catch (err) {
+      await this.#credit(member.id, listing.price);
+      this.log.warn({ err, roleId }, 'economy: could not give a shop role (refunded)');
+      return { ok: false, error: "Discord wouldn't give that role, so you got your money back." };
+    }
+    return { ok: true, text: `you got <@&${roleId}>! ✧˚₊` };
   }
 
   // ---- Admin ----
@@ -324,17 +471,17 @@ export class EconomyService {
     return this.balanceOf(userId);
   }
 
-  /** Wipes every balance, job and streak, and any hands in play. */
+  /** Wipes every balance, job, streak, item and title, and any hands in play (shop roles stay on sale). */
   async reset(): Promise<number> {
-    const [, { count }] = await this.db.$transaction([this.db.blackjackGame.deleteMany(), this.db.economyAccount.deleteMany()]);
+    const [, , { count }] = await this.db.$transaction([this.db.blackjackGame.deleteMany(), this.db.inventoryItem.deleteMany(), this.db.economyAccount.deleteMany()]);
     this.#boardDirty = true;
     return count;
   }
 
   // ---- Live leaderboard ----
 
-  async richest(limit = 10): Promise<{ userId: string; balance: bigint }[]> {
-    return this.db.economyAccount.findMany({ where: { balance: { gt: 0n } }, orderBy: [{ balance: 'desc' }, { createdAt: 'asc' }], take: limit, select: { userId: true, balance: true } });
+  async richest(limit = 10): Promise<{ userId: string; balance: bigint; title: string | null }[]> {
+    return this.db.economyAccount.findMany({ where: { balance: { gt: 0n } }, orderBy: [{ balance: 'desc' }, { createdAt: 'asc' }], take: limit, select: { userId: true, balance: true, title: true } });
   }
 
   /** Called every minute: edits the live message when the top 10 changed; reposts it if deleted. */
