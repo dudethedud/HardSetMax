@@ -13,6 +13,7 @@ import { createLogger } from './logger.js';
 import { ColourMenuService } from './services/colourMenus.js';
 import { DonationService } from './services/donations.js';
 import { CheckinService } from './services/checkins.js';
+import { EconomyService } from './services/economy.js';
 import { DmQueue } from './services/dm.js';
 import { startWebhookServer } from './services/webhookServer.js';
 import { acquireGatewayLeader } from './services/gatewayLeader.js';
@@ -23,6 +24,8 @@ const SWEEP_EVERY_MS = 60 * 60_000;
 /** Check-ins: message times are saved this often; the daily run is checked hourly. */
 const ACTIVITY_FLUSH_MS = 5 * 60_000;
 const CHECKIN_TICK_MS = 60 * 60_000;
+/** The live economy leaderboard is checked this often (edited only when the top 10 changed). */
+const ECONOMY_BOARD_MS = 60_000;
 
 const env = loadEnv();
 const log = createLogger(env.LOG_LEVEL);
@@ -65,7 +68,8 @@ const dms = new DmQueue(client, db, log);
 const colours = new ColourMenuService(client, env.GUILD_ID, db, log, dms);
 const donations = new DonationService(client, env.GUILD_ID, db, log);
 const checkins = new CheckinService(dms, client, env.GUILD_ID, db, log, env.CHECKIN_DMS === 'on');
-const ctx: AppContext = { env, log, db, client, colours, donations, checkins };
+const economy = new EconomyService(client, env.GUILD_ID, db, log);
+const ctx: AppContext = { env, log, db, client, colours, donations, checkins, economy };
 
 // Steps run in order: stop taking Ko-fi donations before the database closes.
 let webhook: Server | null = null;
@@ -106,6 +110,10 @@ client.once(Events.ClientReady, (c) => {
     setTimeout(checkinTick, 60_000).unref();
     setInterval(checkinTick, CHECKIN_TICK_MS).unref();
   }
+  // The economy's live leaderboard.
+  const board = () => void economy.refreshBoard().catch(logErrors('economy leaderboard'));
+  board();
+  setInterval(board, ECONOMY_BOARD_MS).unref();
 });
 client.on(Events.MessageCreate, (message) => checkins.noteMessage(message));
 client.on(Events.InteractionCreate, (interaction) => {
@@ -118,6 +126,7 @@ client.on(Events.Error, (err) => log.error({ err }, 'discord client error'));
 
 try {
   await colours.load();
+  await economy.load();
   // Ko-fi donations: only when a token is set, on the host's port.
   const port = env.WEBHOOK_PORT ?? env.SERVER_PORT;
   if (env.KOFI_VERIFICATION_TOKEN && port) {

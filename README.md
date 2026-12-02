@@ -19,6 +19,8 @@ Colour role menus for server reppers. Members who wear the server tag or have `.
 
 **Donations:** a 💖 Donate panel backed by Ko-fi: public thank-yous, a total (and optional goal), top donors, and a Donor role. Admin commands: `/donations setup|goal|donor-role|add|remove|list|reset`.
 
+**Economy (just for fun):** earn pawcoins with `/daily` and `/work` (jobs pay more as you're promoted), send them with `/give`, check `/balance`, and gamble in the casino channel with animated `/coinflip`, `/dice`, `/slots` and `/blackjack`. A live leaderboard shows the 10 richest members. Set up with `/economy casino-channel` and `/economy leaderboard-channel`; optionally upload GIF emojis named `coinflip`, `slotspin` and `diceroll` for real animation. Pawcoins can never be bought or cashed out. Rules: [`docs/SPEC.md` §11](docs/SPEC.md).
+
 **Check-in DMs:** once a day, members who've been quiet for a week get a friendly DM about the server's next scheduled event (at most 20 a day, 5–10 minutes apart, once per 14 days, and only one until they talk again). They can stop them with the DM's button or `/checkins off`. Needs a scheduled event in the server to send anything; `CHECKIN_DMS=off` turns it off. Rules: [`docs/SPEC.md` §9](docs/SPEC.md).
 
 Setup and running: [`docs/OPERATIONS.md`](docs/OPERATIONS.md). The host runs the **`deploy` branch**, which GitHub builds from `main` on every merge (no install or build on the host). Full rules: [`docs/SPEC.md`](docs/SPEC.md).

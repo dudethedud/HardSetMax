@@ -3,11 +3,20 @@ import { PermissionFlagsBits } from 'discord.js';
 import { COMMANDS } from './index.js';
 
 describe('commands', () => {
-  it('every command is guild only; admin ones are hidden from members; /checkins is for everyone', () => {
+  it('every command is guild only; admin ones are hidden from members; /checkins and the economy are for everyone', () => {
     expect(COMMANDS.map((c) => [c.name, c.level])).toEqual([
       ['colours', 'admin'],
       ['donations', 'admin'],
       ['checkins', 'everyone'],
+      ['balance', 'everyone'],
+      ['daily', 'everyone'],
+      ['work', 'everyone'],
+      ['give', 'everyone'],
+      ['coinflip', 'everyone'],
+      ['dice', 'everyone'],
+      ['slots', 'everyone'],
+      ['blackjack', 'everyone'],
+      ['economy', 'admin'],
     ]);
     const perms = { admin: PermissionFlagsBits.Administrator.toString(), everyone: undefined };
     for (const c of COMMANDS) {
@@ -16,6 +25,7 @@ describe('commands', () => {
     }
     expect((COMMANDS[1]!.data.options ?? []).map((o) => o.name)).toEqual(['setup', 'goal', 'banner', 'tier', 'donor-role', 'add', 'remove', 'list', 'reset']);
     expect((COMMANDS[2]!.data.options ?? []).map((o) => o.name)).toEqual(['on', 'off', 'status']);
+    expect((COMMANDS.at(-1)!.data.options ?? []).map((o) => o.name)).toEqual(['casino-channel', 'leaderboard-channel', 'give', 'take', 'currency', 'status', 'reset']);
   });
 
   it('has the menu, unlock-role, post and log-channel commands', () => {
