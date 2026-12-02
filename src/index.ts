@@ -126,7 +126,7 @@ client.on(Events.Error, (err) => log.error({ err }, 'discord client error'));
 
 try {
   await colours.load();
-  await economy.load();
+  await economy.load(env.ECONOMY_LEADERBOARD_CHANNEL_ID);
   // Ko-fi donations: only when a token is set, on the host's port.
   const port = env.WEBHOOK_PORT ?? env.SERVER_PORT;
   if (env.KOFI_VERIFICATION_TOKEN && port) {

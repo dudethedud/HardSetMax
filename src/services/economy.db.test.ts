@@ -306,4 +306,15 @@ describe.skipIf(!url)('economy', () => {
       expect(await t.service.removeShopRole('701')).toBe(false);
     });
   });
+
+  it('ECONOMY_LEADERBOARD_CHANNEL_ID sets the leaderboard channel when none is set; the command still wins', async () => {
+    const t = setup();
+    expect((await t.service.load(BOARD)).leaderboardChannelId).toBe(BOARD);
+    await t.fund(A, 5_000n);
+    await t.service.refreshBoard(true);
+    expect(t.posted.size).toBe(1);
+    // Staff picked another channel: the setting doesn't take it back on the next start.
+    await db.economySettings.update({ where: { guildId: GUILD }, data: { leaderboardChannelId: '900000000000000081' } });
+    expect((await t.service.load(BOARD)).leaderboardChannelId).toBe('900000000000000081');
+  });
 });

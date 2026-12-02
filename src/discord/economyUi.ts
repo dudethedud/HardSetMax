@@ -28,7 +28,8 @@ type Fill = (text: string) => string;
 
 export const BLACKJACK_PREFIX = 'bj:';
 export const SHOP_PREFIX = 'shop:';
-export const BAG_TITLE_ID = 'inv:title';
+/** The bag's title menu: "inv:title:<owner>". */
+export const BAG_TITLE_PREFIX = 'inv:title:';
 export const ENERGY_PREFIX = 'eco:energy:';
 export type ShopTab = 'items' | 'titles' | 'roles';
 
@@ -271,17 +272,18 @@ export interface ShopData {
 
 const price = (n: bigint, c: Currency) => `${c.emoji} \`${formatShort(n)}\``;
 
-export function shopBox(tab: ShopTab, d: ShopData, c: Currency, notice?: { ok: boolean; text: string }): Box {
+/** The shop is public, so its buttons carry who opened it ("shop:<owner>:tab:<tab>", "shop:<owner>:buy:<kind>:<id>"). */
+export function shopBox(tab: ShopTab, d: ShopData, c: Currency, ownerId: string, notice?: { ok: boolean; text: string }): Box {
   const tabButton = (t: ShopTab, label: string, emoji: string) =>
     new ButtonBuilder()
-      .setCustomId(`${SHOP_PREFIX}tab:${t}`)
+      .setCustomId(`${SHOP_PREFIX}${ownerId}:tab:${t}`)
       .setLabel(label)
       .setEmoji(emoji)
       .setStyle(t === tab ? ButtonStyle.Primary : ButtonStyle.Secondary)
       .setDisabled(t === tab);
   const buy = (id: string, cost: bigint, owned = false) =>
     new ButtonBuilder()
-      .setCustomId(`${SHOP_PREFIX}buy:${id}`)
+      .setCustomId(`${SHOP_PREFIX}${ownerId}:buy:${id}`)
       .setLabel(owned ? 'owned' : 'buy')
       .setStyle(owned ? ButtonStyle.Secondary : ButtonStyle.Success)
       .setDisabled(owned || d.balance < cost);
@@ -304,7 +306,7 @@ export function shopBox(tab: ShopTab, d: ShopData, c: Currency, notice?: { ok: b
       : [{ text: `no roles for sale yet ♡\n${small('staff can add some with /economy shop-role')}` }];
   }
 
-  const top = [heading('🛍️', 'the shop'), small(`wallet: ${c.emoji} **${formatShort(d.balance)}** ${c.name}`)];
+  const top = [heading('🛍️', 'the shop'), small(`<@${ownerId}>'s wallet: ${c.emoji} **${formatShort(d.balance)}** ${c.name}`)];
   if (notice) top.push(notice.ok ? `✅ ${notice.text}` : `⚠️ ${notice.text}`);
   return panel(notice && !notice.ok ? COLOURS.cloud : COLOURS.lilac, [
     { text: top.join('\n') },
@@ -316,18 +318,18 @@ export function shopBox(tab: ShopTab, d: ShopData, c: Currency, notice?: { ok: b
   ]);
 }
 
-export function bagBox(d: { balance: bigint; items: Map<string, number>; titles: Title[]; wearing: Title | null }, c: Currency, notice?: { ok: boolean; text: string }): Box {
+export function bagBox(d: { balance: bigint; items: Map<string, number>; titles: Title[]; wearing: Title | null }, c: Currency, ownerId: string, notice?: { ok: boolean; text: string }): Box {
   const owned = SHOP_ITEMS.filter((i) => d.items.get(i.id));
   const items = owned.length ? owned.map((i) => `${i.emoji} **${i.name}** × ${d.items.get(i.id)}\n${small(i.blurb)}`).join('\n') : `nothing yet ♡\n${small('pick things up in /shop')}`;
   const parts: Part[] = [
-    { text: [heading('🎒', 'your bag'), small(`wallet: ${c.emoji} **${formatShort(d.balance)}** ${c.name}`), ...(notice ? [notice.ok ? `✅ ${notice.text}` : `⚠️ ${notice.text}`] : [])].join('\n') },
+    { text: [heading('🎒', 'bag'), small(`<@${ownerId}>'s wallet: ${c.emoji} **${formatShort(d.balance)}** ${c.name}`), ...(notice ? [notice.ok ? `✅ ${notice.text}` : `⚠️ ${notice.text}`] : [])].join('\n') },
     { divider: true },
     { text: items },
     { divider: true },
   ];
   if (d.titles.length) {
     const menu = new StringSelectMenuBuilder()
-      .setCustomId(BAG_TITLE_ID)
+      .setCustomId(`${BAG_TITLE_PREFIX}${ownerId}`)
       .setPlaceholder(d.wearing ? `wearing: ${d.wearing.name}` : 'wear a title…')
       .addOptions(
         ...d.titles.map((t) => ({ label: t.name, value: t.id, emoji: t.emoji, default: d.wearing?.id === t.id })),

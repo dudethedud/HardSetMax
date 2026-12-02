@@ -90,7 +90,7 @@ export const giveCommand = defineCommand({
   },
 });
 
-// ---- Shop and bag (private) ----
+// ---- Shop and bag (public; only their owner can use the buttons) ----
 
 /** The shop on a tab, with a note about the last purchase. Used by /shop and its buttons. */
 export async function shopView(ctx: AppContext, member: GuildMember, tab: ShopTab, notice?: { ok: boolean; text: string }): Promise<Box> {
@@ -99,12 +99,13 @@ export async function shopView(ctx: AppContext, member: GuildMember, tab: ShopTa
     tab,
     { balance: bag.balance, items: bag.items, wearing: bag.wearing, roles: roles.map((r) => ({ roleId: r.roleId, price: r.price, blurb: r.blurb, owned: member.roles.cache.has(r.roleId) })) },
     c,
+    member.id,
     notice,
   );
 }
 
 export async function bagView(ctx: AppContext, userId: string, notice?: { ok: boolean; text: string }): Promise<Box> {
-  return bagBox(await ctx.economy.bag(userId), await ctx.economy.currency(), notice);
+  return bagBox(await ctx.economy.bag(userId), await ctx.economy.currency(), userId, notice);
 }
 
 export const shopCommand = defineCommand({
@@ -112,6 +113,7 @@ export const shopCommand = defineCommand({
   description: 'Spend your money: items, titles and roles',
   level: 'everyone',
   build: (b) => b,
+  ephemeral: () => false,
   async execute(interaction, ctx) {
     await show(interaction, await shopView(ctx, interaction.member, 'items'));
   },
@@ -122,6 +124,7 @@ export const inventoryCommand = defineCommand({
   description: 'Your bag: items you own, and which title to wear',
   level: 'everyone',
   build: (b) => b,
+  ephemeral: () => false,
   async execute(interaction, ctx) {
     await show(interaction, await bagView(ctx, interaction.user.id));
   },
