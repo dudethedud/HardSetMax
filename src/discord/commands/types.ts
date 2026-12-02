@@ -16,6 +16,7 @@ import type { Db } from '../../db/prisma.js';
 import type { Logger } from '../../logger.js';
 import type { ColourMenuService } from '../../services/colourMenus.js';
 import type { DonationService } from '../../services/donations.js';
+import type { EconomyService } from '../../services/economy.js';
 import type { CheckinService } from '../../services/checkins.js';
 
 export interface AppContext {
@@ -26,6 +27,7 @@ export interface AppContext {
   colours: ColourMenuService;
   donations: DonationService;
   checkins: CheckinService;
+  economy: EconomyService;
 }
 
 export type Autocomplete = (interaction: AutocompleteInteraction<'cached'>, ctx: AppContext) => Promise<ApplicationCommandOptionChoiceData[]>;
@@ -35,7 +37,7 @@ export interface Command {
   data: RESTPostAPIChatInputApplicationCommandsJSONBody;
   level: AccessLevel;
   /** Whether the reply is only visible to the user (default: always). Decided before the deferred reply. */
-  ephemeral?: (interaction: ChatInputCommandInteraction<'cached'>) => boolean;
+  ephemeral?: (interaction: ChatInputCommandInteraction<'cached'>, ctx: AppContext) => boolean;
   /** Runs after the access check, with the reply already deferred: answer with editReply. */
   execute(interaction: ChatInputCommandInteraction<'cached'>, ctx: AppContext): Promise<void>;
   autocomplete?: Autocomplete;

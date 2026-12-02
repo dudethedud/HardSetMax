@@ -121,3 +121,45 @@ model CheckinState {
   /** The Edmonton date of the last daily run, so it runs once a day. */
   lastRunDay        String?
 }
+
+// Economy (docs/SPEC.md §11). Pawcoins are just for fun: never bought, cashed out
+// or traded for anything real. BIGINT so balances can reach trillions and beyond.
+model EconomyAccount {
+  userId      String    @id
+  balance     BigInt    @default(0)
+  lastDailyAt DateTime?
+  dailyStreak Int       @default(0)
+  lastWorkAt  DateTime?
+  /** Shifts worked: decides the job (promotions). */
+  shifts      Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  @@index([balance])
+}
+
+model EconomySettings {
+  guildId              String  @id
+  /** Games only work here. */
+  casinoChannelId      String?
+  /** The live richest-members message, edited as balances change. */
+  leaderboardChannelId String?
+  leaderboardMessageId String?
+  currencyName         String  @default("pawcoins")
+  currencyEmoji        String  @default("🪙")
+}
+
+// A blackjack hand in play, so its buttons keep working after a restart.
+model BlackjackGame {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  /** The bet in play (doubled if they doubled down); already taken from their balance. */
+  bet       BigInt
+  /** Cards left, and each hand, as comma-separated cards like "A♠,10♥". */
+  deck      String
+  player    String
+  dealer    String
+  finished  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, finished])
+}

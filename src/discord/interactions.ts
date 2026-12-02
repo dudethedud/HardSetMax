@@ -6,6 +6,8 @@ import { MENU_SELECT_PREFIX } from '../services/colourMenus.js';
 import { DONATE_BUTTON_ID } from '../services/donations.js';
 import { CHECKIN_STOP_ID } from '../services/dm.js';
 import { OPTED_OUT_TEXT } from './commands/checkins.js';
+import { animation } from './commands/economy.js';
+import { BLACKJACK_PREFIX, blackjackBox, blackjackRevealFrames } from './economyUi.js';
 import { COMMANDS_BY_NAME } from './commands/index.js';
 import type { AppContext } from './commands/types.js';
 
@@ -37,7 +39,7 @@ export async function handleInteraction(interaction: Interaction, ctx: AppContex
     return;
   }
   // Answer Discord first, so slow work (banner downloads, posting) never hits the 3-second limit.
-  await interaction.deferReply(command.ephemeral?.(interaction) === false ? {} : { flags: MessageFlags.Ephemeral });
+  await interaction.deferReply(command.ephemeral?.(interaction, ctx) === false ? {} : { flags: MessageFlags.Ephemeral });
   try {
     await command.execute(interaction, ctx);
   } catch (err) {
@@ -65,6 +67,7 @@ async function handleAutocomplete(interaction: AutocompleteInteraction, ctx: App
 /** The donation panel's Donate button (the member's code and the Ko-fi link, privately), and "Stop these DMs" in check-in DMs. */
 async function handleButton(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
   if (interaction.customId === CHECKIN_STOP_ID) return handleCheckinStop(interaction, ctx);
+  if (interaction.customId.startsWith(BLACKJACK_PREFIX)) return handleBlackjack(interaction, ctx);
   if (interaction.customId !== DONATE_BUTTON_ID || !interaction.inCachedGuild() || interaction.guildId !== ctx.env.GUILD_ID) {
     await interaction.reply({ content: 'This button no longer works.', flags: MessageFlags.Ephemeral });
     return;
@@ -88,6 +91,34 @@ async function handleCheckinStop(interaction: ButtonInteraction, ctx: AppContext
   } catch (err) {
     ctx.log.error({ err }, 'check-in opt-out failed');
     await interaction.reply({ content: '❌ Something went wrong. Try /checkins off in the server.' }).catch(() => undefined);
+  }
+}
+
+/** Hit / Stand / Double on a blackjack hand (fixed IDs "bj:<action>:<hand>", so they work after restarts). */
+async function handleBlackjack(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
+  const [, action, id] = interaction.customId.split(':');
+  const gameId = Number(id);
+  if ((action !== 'hit' && action !== 'stand' && action !== 'double') || !Number.isInteger(gameId)) {
+    await interaction.reply({ content: 'This button no longer works.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  try {
+    const r = await ctx.economy.blackjackAction(gameId, interaction.user.id, action);
+    if (!r.ok) {
+      await interaction.reply({ content: r.error, flags: MessageFlags.Ephemeral });
+      return;
+    }
+    const c = await ctx.economy.currency();
+    // The dealer turns their cards over one at a time when the hand ends.
+    const frames = r.view.finished ? blackjackRevealFrames(r.view, c) : [blackjackBox(r.view, c)];
+    await interaction.update({ components: frames[0]!.components, allowedMentions: { parse: [] } });
+    for (const frame of frames.slice(1)) {
+      await animation.sleep(animation.frameMs);
+      await interaction.editReply({ components: frame.components, allowedMentions: { parse: [] } });
+    }
+  } catch (err) {
+    ctx.log.error({ err }, 'blackjack button failed');
+    await interaction.reply({ content: '❌ Something went wrong. Please try again.', flags: MessageFlags.Ephemeral }).catch(() => undefined);
   }
 }
 

@@ -62,6 +62,7 @@ The free server has 512 MB. There's no build on the server any more; the bot its
 | `Discord refused the intents` | Turn on **Server Members Intent** in the Developer Portal (Bot page). |
 | `colour removals paused: too many reppers lost their rep role at once` (and ⚠️ in the log channel) | Usually the tag/status bot glitched. Nothing to do: removals resume 15 minutes after the last one and the hourly check catches up. If it keeps happening, check that bot. |
 | `Discord rate-limited DMs: all DMs paused for an hour` | DMs resume by themselves after an hour. Colours still come off meanwhile; the log says the DM was skipped. |
+| `economy: can't post in the leaderboard channel` | Give the bot View Channel and Send Messages there, or pick another channel with `/economy leaderboard-channel`. |
 | `check-ins: no upcoming scheduled event, so no DMs today` | Normal: create a scheduled event (Server name → Create Event) and the next daily run uses it. |
 | `check-ins: a DM failed, stopping for today` | Discord refused a DM (often a rate limit). It tries again tomorrow; if it keeps happening, set `CHECKIN_DMS=off` and tell the developer. |
 | `bot is not in GUILD_ID` | Invite the bot to the server, or fix `GUILD_ID`. |

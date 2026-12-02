@@ -50,12 +50,12 @@ All under `/colours`, guild-only, hidden from everyone without Administrator (`d
 | `/colours log-channel [channel]` | Where removals and donations are logged; empty turns it off |
 | `/donations setup\|goal\|donor-role\|add\|remove\|list\|reset` | The donation panel (§7) |
 
-`/checkins` (§9) is the exception: it's for everyone. It's still guild-only and re-checked at runtime.
+`/checkins` (§9) and the economy's `/balance`, `/daily`, `/work`, `/give`, `/coinflip`, `/dice`, `/slots` and `/blackjack` (§11) are the exception: they're for everyone (`/economy` stays admin-only). They're still guild-only and re-checked at runtime.
 
 The `menu` option autocompletes menu titles (for admins only).
 
 ## 5. Data
-Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
+Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); the economy's `EconomyAccount`, `EconomySettings` and `BlackjackGame` (§11). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
 
 ## 6. Running
 - Only one copy connects to Discord at a time (`gateway-leader` Postgres advisory lock).
@@ -102,3 +102,20 @@ Every DM the bot sends (check-ins §9 and colour removals §3) goes through one 
 - **A rate limit on DMs pauses all DMs for an hour**: a global rate limit, a rate limit on opening DM channels, or any rate limit while a DM is going out. Other rate limits (e.g. role changes) don't.
 - Check-in DMs check the opt-out first; colour-removal DMs don't.
 - Closed DMs (Discord error 50007) are told apart from real errors and never retried.
+
+## 11. Economy
+A just-for-fun money game: earn with `/daily` and `/work`, gamble in the casino, and climb a live leaderboard. **Pawcoins are never bought, cashed out or traded for anything real** (not with Ko-fi or donations): that keeps it a game, not gambling, under the law and Discord's rules. Rules are pure in `core/economy.ts`; the service is `services/economy.ts`; the look is `discord/economyUi.ts`; commands are `discord/commands/economy.ts`.
+
+- **Money** is BIGINT (`EconomyAccount.balance`), so balances reach billions and trillions; the most anyone can have is **1 quintillion (1Qi)**. Amounts can be typed as `500`, `10,000`, `5k`, `2.5m`, `1b`, `3t`, `1qa`, `all` or `half`. Shown short (`1.25T`, `840B`, `12.5M`) on the leaderboard and with commas in `/balance`.
+- **Earning:** `/daily` gives **10,000**, plus **+1,000 per day in a row** (up to +10,000); claiming more than 48 hours after the last claim starts the streak over. `/work` once an hour; the more shifts worked, the better the job: 🐾 Dog walker (start, 500–1K) → ☕ Barista (10 shifts, 1K–2.5K) → 🎨 Artist (25, 2.5K–6K) → 🎧 DJ (50, 6K–15K) → 💻 Developer (100, 15K–40K) → 🎬 Streamer (200, 40K–100K) → 🏦 Banker (350, 100K–250K) → 👑 CEO (500, 250K–600K) → 🚀 Billionaire (1,000, 1M–2.5M). Work makes millions; billions come from the casino.
+- **`/give @user amount`** (not to yourself or bots), **`/balance [@user]`**: balance (short and full), rank, job and shifts to the next one, daily streak.
+- **Casino** (only in the casino channel, `/economy casino-channel`; anywhere else the reply is a private note saying where): bets from **100** with no maximum (`all` works). Results are random from Node's crypto module.
+  - `/coinflip amount heads|tails`: right call pays 2× (bet included).
+  - `/dice amount`: you and Carter each roll a die; higher pays 2×, a tie gives the bet back.
+  - `/slots amount`: weighted reels 🍒 30 · 🍋 25 · 🍇 20 · 🔔 12 · 💎 8 · 7️⃣ 5 (out of 100); 7️⃣7️⃣7️⃣ ×25, 💎💎💎 ×10, other triples ×4, any pair ×1.5 (about 95% paid back on average, worked out exactly in the tests).
+  - `/blackjack amount`: Hit / Stand / Double buttons (fixed IDs `bj:<action>:<hand>`, so they work after restarts; only the player can press them). Dealer stands on 17; blackjack pays 3:2; a natural on either side ends the hand at once. Hands are saved (`BlackjackGame`); one open hand per member, and one left more than 15 minutes is finished (stood) when they start another.
+- **Animations:** each game is a few frames, about 0.9 s apart (the reply is edited, 3–4 times at most): the coin spins, dice tumble, slot reels stop one at a time left to right, the dealer's cards turn over one by one. Server emojis named `coinflip`, `slotspin` and `diceroll` are used when they exist (upload GIF emojis for real motion), with standard emojis otherwise.
+- **Everything is a components v2 box** (heading, divider, body, small print, buttons inside), green for wins, red for losses, gold for promotions and jackpots.
+- **Money is safe:** a bet is taken in one conditional update (`balance >= bet`), so two quick commands can't spend the same coins; daily and work claims and blackjack actions apply only if nothing changed since they were read; each game is settled in the database **before** its animation plays, so a crash mid-animation loses nothing.
+- **Live leaderboard** (`/economy leaderboard-channel`): one box message, `## 🪙 Richest in the server`, the top 10 as `<badge> @user - **1.25T** pawcoins` with the server's `first`…`tenth` emojis. Checked every minute and **edited only when the top 10 changed**; reposted if deleted (checked at least every 15 minutes). No pings.
+- **Admin** (`/economy`, Administrator): `casino-channel`, `leaderboard-channel`, `give`, `take` (never below 0), `currency name emoji` (default 🪙 pawcoins), `status`, `reset confirm:RESET` (wipes every balance, job, streak and open hand).
