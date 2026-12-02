@@ -85,6 +85,13 @@ describe('daily', () => {
     expect(daily(new Date(now.getTime() - 23 * HOUR), 1, now)).toEqual({ ok: false, nextAt: new Date(now.getTime() + HOUR) });
   });
 
+  it('a streak saver carries the streak over a missed day', () => {
+    expect(daily(new Date(now.getTime() - 60 * HOUR), 4, now, true)).toEqual({ ok: true, reward: 14_000n, streak: 5, saved: true });
+    // Not needed when nothing was missed, and nothing to save on a first claim.
+    expect(daily(new Date(now.getTime() - 25 * HOUR), 4, now, true)).toEqual({ ok: true, reward: 14_000n, streak: 5 });
+    expect(daily(null, 0, now, true)).toEqual({ ok: true, reward: 10_000n, streak: 1 });
+  });
+
   it('+1,000 per day in a row, up to +10,000; missing a day starts over', () => {
     expect(daily(new Date(now.getTime() - 25 * HOUR), 1, now)).toEqual({ ok: true, reward: 11_000n, streak: 2 });
     expect(daily(new Date(now.getTime() - 25 * HOUR), 30, now)).toEqual({ ok: true, reward: 20_000n, streak: 31 });

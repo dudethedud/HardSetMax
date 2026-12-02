@@ -82,4 +82,13 @@ describe('interactions', () => {
     expect(blackjackAction).toHaveBeenCalledWith(7, 'u1', 'hit');
     expect(reply).toHaveBeenCalledWith(expect.objectContaining({ content: "This isn't your hand. Start your own with /blackjack.", flags: 64 }));
   });
+
+  it("someone else's energy drink button: a private no", async () => {
+    const reply = vi.fn(() => Promise.resolve());
+    const work = vi.fn();
+    const c = { ...ctx(), economy: { work } } as unknown as AppContext;
+    await handleInteraction(base({ isButton: () => true, customId: 'eco:energy:someone-else', reply }), c);
+    expect(work).not.toHaveBeenCalled();
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ content: "That's not your energy drink ☕", flags: 64 }));
+  });
 });

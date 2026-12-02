@@ -6,8 +6,8 @@ import { MENU_SELECT_PREFIX } from '../services/colourMenus.js';
 import { DONATE_BUTTON_ID } from '../services/donations.js';
 import { CHECKIN_STOP_ID } from '../services/dm.js';
 import { OPTED_OUT_TEXT } from './commands/checkins.js';
-import { animation } from './commands/economy.js';
-import { BLACKJACK_PREFIX, blackjackBox, blackjackRevealFrames } from './economyUi.js';
+import { animation, bagView, shopView } from './commands/economy.js';
+import { BAG_TITLE_ID, BLACKJACK_PREFIX, ENERGY_PREFIX, SHOP_PREFIX, blackjackBox, blackjackRevealFrames, workBox, type ShopTab } from './economyUi.js';
 import { COMMANDS_BY_NAME } from './commands/index.js';
 import type { AppContext } from './commands/types.js';
 
@@ -22,7 +22,7 @@ function accessOf(interaction: ChatInputCommandInteraction | AutocompleteInterac
 }
 
 export async function handleInteraction(interaction: Interaction, ctx: AppContext): Promise<void> {
-  if (interaction.isStringSelectMenu()) return handleMenuPick(interaction, ctx);
+  if (interaction.isStringSelectMenu()) return interaction.customId === BAG_TITLE_ID ? handleTitlePick(interaction, ctx) : handleMenuPick(interaction, ctx);
   if (interaction.isButton()) return handleButton(interaction, ctx);
   if (interaction.isAutocomplete()) return handleAutocomplete(interaction, ctx);
   if (!interaction.isChatInputCommand()) return;
@@ -68,6 +68,8 @@ async function handleAutocomplete(interaction: AutocompleteInteraction, ctx: App
 async function handleButton(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
   if (interaction.customId === CHECKIN_STOP_ID) return handleCheckinStop(interaction, ctx);
   if (interaction.customId.startsWith(BLACKJACK_PREFIX)) return handleBlackjack(interaction, ctx);
+  if (interaction.customId.startsWith(SHOP_PREFIX)) return handleShop(interaction, ctx);
+  if (interaction.customId.startsWith(ENERGY_PREFIX)) return handleEnergy(interaction, ctx);
   if (interaction.customId !== DONATE_BUTTON_ID || !interaction.inCachedGuild() || interaction.guildId !== ctx.env.GUILD_ID) {
     await interaction.reply({ content: 'This button no longer works.', flags: MessageFlags.Ephemeral });
     return;
@@ -118,6 +120,67 @@ async function handleBlackjack(interaction: ButtonInteraction, ctx: AppContext):
     }
   } catch (err) {
     ctx.log.error({ err }, 'blackjack button failed');
+    await interaction.reply({ content: '❌ Something went wrong. Please try again.', flags: MessageFlags.Ephemeral }).catch(() => undefined);
+  }
+}
+
+const TABS: readonly ShopTab[] = ['items', 'titles', 'roles'];
+
+/** Shop tabs ("shop:tab:<tab>") and buy buttons ("shop:buy:item:<id>", "shop:buy:title:<id>", "shop:buy:role:<roleId>"). */
+async function handleShop(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
+  if (!interaction.inCachedGuild() || interaction.guildId !== ctx.env.GUILD_ID) {
+    await interaction.reply({ content: 'This button no longer works.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  const [, kind, a = '', b = ''] = interaction.customId.split(':');
+  try {
+    let tab: ShopTab = 'items';
+    let notice: { ok: boolean; text: string } | undefined;
+    if (kind === 'tab' && (TABS as readonly string[]).includes(a)) tab = a as ShopTab;
+    else if (kind === 'buy') {
+      const r =
+        a === 'item'
+          ? await ctx.economy.buyItem(interaction.user.id, b)
+          : a === 'title'
+            ? await ctx.economy.buyTitle(interaction.user.id, b)
+            : await ctx.economy.buyRole(interaction.member, b);
+      tab = a === 'title' ? 'titles' : a === 'role' ? 'roles' : 'items';
+      notice = r.ok ? { ok: true, text: r.text } : { ok: false, text: r.error };
+    }
+    // Fresh roles, so a role just bought shows as owned.
+    const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => interaction.member);
+    await interaction.update({ components: (await shopView(ctx, member, tab, notice)).components, allowedMentions: { parse: [] } });
+  } catch (err) {
+    ctx.log.error({ err }, 'shop button failed');
+    await interaction.reply({ content: '❌ Something went wrong. Please try again.', flags: MessageFlags.Ephemeral }).catch(() => undefined);
+  }
+}
+
+/** "Drink an energy drink" on a work break ("eco:energy:<userId>"): only that member can press it. */
+async function handleEnergy(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
+  const owner = interaction.customId.slice(ENERGY_PREFIX.length);
+  if (interaction.user.id !== owner) {
+    await interaction.reply({ content: "That's not your energy drink ☕", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  try {
+    const r = await ctx.economy.work(owner, { energy: true });
+    await interaction.update({ components: workBox(r, await ctx.economy.currency(), owner).components, allowedMentions: { parse: [] } });
+  } catch (err) {
+    ctx.log.error({ err }, 'energy drink button failed');
+    await interaction.reply({ content: '❌ Something went wrong. Please try again.', flags: MessageFlags.Ephemeral }).catch(() => undefined);
+  }
+}
+
+/** Choosing a title to wear in /inventory. */
+async function handleTitlePick(interaction: StringSelectMenuInteraction, ctx: AppContext): Promise<void> {
+  try {
+    const value = interaction.values[0] ?? 'none';
+    const r = await ctx.economy.wearTitle(interaction.user.id, value === 'none' ? null : value);
+    const view = await bagView(ctx, interaction.user.id, r.ok ? { ok: true, text: r.text } : { ok: false, text: r.error });
+    await interaction.update({ components: view.components, allowedMentions: { parse: [] } });
+  } catch (err) {
+    ctx.log.error({ err }, 'title pick failed');
     await interaction.reply({ content: '❌ Something went wrong. Please try again.', flags: MessageFlags.Ephemeral }).catch(() => undefined);
   }
 }

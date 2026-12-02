@@ -1,9 +1,10 @@
 // Economy commands (docs/SPEC.md §11). For everyone: /balance, /daily, /work, /give,
 // and the casino games /coinflip, /dice, /slots, /blackjack (casino channel only,
 // animated). For admins: /economy. Every reply is a components v2 box.
-import { ChannelType, type ChatInputCommandInteraction, type SlashCommandStringOption } from 'discord.js';
+import { ChannelType, type ChatInputCommandInteraction, type GuildMember, type SlashCommandStringOption } from 'discord.js';
 import { parseAmount } from '../../core/economy.js';
 import {
+  bagBox,
   blackjackBox,
   blackjackRevealFrames,
   box,
@@ -14,9 +15,11 @@ import {
   giveBox,
   money,
   profileBox,
+  shopBox,
   slotsFrames,
   workBox,
   type Box,
+  type ShopTab,
 } from '../economyUi.js';
 import { defineCommand, type AppContext } from './types.js';
 
@@ -44,7 +47,7 @@ export const balanceCommand = defineCommand({
   async execute(interaction, ctx) {
     const user = interaction.options.getUser('user') ?? interaction.user;
     if (user.bot) return void (await show(interaction, errorBox("Bots don't have money.")));
-    await show(interaction, profileBox(user.id, await ctx.economy.profile(user.id), await ctx.economy.currency()));
+    await show(interaction, profileBox(user.id, user.displayAvatarURL({ size: 128 }), await ctx.economy.profile(user.id), await ctx.economy.currency()));
   },
 });
 
@@ -66,7 +69,7 @@ export const workCommand = defineCommand({
   build: (b) => b,
   ephemeral: () => false,
   async execute(interaction, ctx) {
-    await show(interaction, workBox(await ctx.economy.work(interaction.user.id), await ctx.economy.currency()));
+    await show(interaction, workBox(await ctx.economy.work(interaction.user.id), await ctx.economy.currency(), interaction.user.id));
   },
 });
 
@@ -84,6 +87,43 @@ export const giveCommand = defineCommand({
     const r = await ctx.economy.give(interaction.user.id, to.id, interaction.options.getString('amount', true), to.bot);
     if (!r.ok) return void (await show(interaction, errorBox(r.error)));
     await show(interaction, giveBox(interaction.user.id, to.id, r.amount, r.balance, await ctx.economy.currency()));
+  },
+});
+
+// ---- Shop and bag (private) ----
+
+/** The shop on a tab, with a note about the last purchase. Used by /shop and its buttons. */
+export async function shopView(ctx: AppContext, member: GuildMember, tab: ShopTab, notice?: { ok: boolean; text: string }): Promise<Box> {
+  const [bag, roles, c] = await Promise.all([ctx.economy.bag(member.id), ctx.economy.shopRoles(), ctx.economy.currency()]);
+  return shopBox(
+    tab,
+    { balance: bag.balance, items: bag.items, wearing: bag.wearing, roles: roles.map((r) => ({ roleId: r.roleId, price: r.price, blurb: r.blurb, owned: member.roles.cache.has(r.roleId) })) },
+    c,
+    notice,
+  );
+}
+
+export async function bagView(ctx: AppContext, userId: string, notice?: { ok: boolean; text: string }): Promise<Box> {
+  return bagBox(await ctx.economy.bag(userId), await ctx.economy.currency(), notice);
+}
+
+export const shopCommand = defineCommand({
+  name: 'shop',
+  description: 'Spend your money: items, titles and roles',
+  level: 'everyone',
+  build: (b) => b,
+  async execute(interaction, ctx) {
+    await show(interaction, await shopView(ctx, interaction.member, 'items'));
+  },
+});
+
+export const inventoryCommand = defineCommand({
+  name: 'inventory',
+  description: 'Your bag: items you own, and which title to wear',
+  level: 'everyone',
+  build: (b) => b,
+  async execute(interaction, ctx) {
+    await show(interaction, await bagView(ctx, interaction.user.id));
   },
 });
 
@@ -207,6 +247,20 @@ export const economyCommand = defineCommand({
           .addStringOption((o) => o.setName('name').setDescription('e.g. pawcoins').setRequired(true).setMaxLength(20))
           .addStringOption((o) => o.setName('emoji').setDescription('e.g. 🪙 or a server emoji').setRequired(true).setMaxLength(64)),
       )
+      .addSubcommand((s) =>
+        s
+          .setName('shop-role')
+          .setDescription('Sell one of your roles in the shop (or change its price)')
+          .addRoleOption((o) => o.setName('role').setDescription('An existing role (no mod/admin powers, below the bot)').setRequired(true))
+          .addStringOption((o) => o.setName('price').setDescription('e.g. 50m, 10b, 1t').setRequired(true).setMaxLength(30))
+          .addStringOption((o) => o.setName('description').setDescription('A short line under it in the shop').setMaxLength(80)),
+      )
+      .addSubcommand((s) =>
+        s
+          .setName('shop-role-remove')
+          .setDescription('Take a role out of the shop (people who bought it keep it)')
+          .addRoleOption((o) => o.setName('role').setDescription('The role').setRequired(true)),
+      )
       .addSubcommand((s) => s.setName('status').setDescription('How the economy is set up'))
       .addSubcommand((s) =>
         s
@@ -243,6 +297,18 @@ export const economyCommand = defineCommand({
       await e.setCurrency(name, emoji);
       return void (await ok('🪙 Currency', `The money is now called ${emoji} **${name}**.`));
     }
+    if (sub === 'shop-role') {
+      const role = interaction.options.getRole('role', true);
+      const parsed = parseAmount(interaction.options.getString('price', true), 0n);
+      if (!parsed.ok) return void (await show(interaction, errorBox(parsed.error)));
+      const r = await e.addShopRole(role, parsed.amount, interaction.options.getString('description')?.trim() || null);
+      if (!r.ok) return void (await show(interaction, errorBox(r.error)));
+      return void (await ok('🎀 Shop role', `<@&${role.id}> is in the shop for ${money(parsed.amount, await e.currency())}.`));
+    }
+    if (sub === 'shop-role-remove') {
+      const role = interaction.options.getRole('role', true);
+      return void (await (await e.removeShopRole(role.id) ? ok('🎀 Shop role', `<@&${role.id}> was taken out of the shop. Anyone who bought it keeps it.`) : show(interaction, errorBox(`<@&${role.id}> isn't in the shop.`))));
+    }
     if (sub === 'status') return void (await show(interaction, box('⚙️ Economy', await e.setupStatus())));
     if (sub === 'reset') {
       if (interaction.options.getString('confirm', true) !== 'RESET') return void (await show(interaction, errorBox('Nothing was reset. Type `RESET` (in capitals) to confirm.')));
@@ -252,4 +318,4 @@ export const economyCommand = defineCommand({
   },
 });
 
-export const ECONOMY_COMMANDS = [balanceCommand, dailyCommand, workCommand, giveCommand, coinflipCommand, diceCommand, slotsCommand, blackjackCommand, economyCommand];
+export const ECONOMY_COMMANDS = [balanceCommand, dailyCommand, workCommand, giveCommand, shopCommand, inventoryCommand, coinflipCommand, diceCommand, slotsCommand, blackjackCommand, economyCommand];

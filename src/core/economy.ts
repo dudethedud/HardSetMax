@@ -92,11 +92,23 @@ export const STREAK_MAX_BONUS_DAYS = 10;
 export type DailyResult = { ok: true; reward: bigint; streak: number } | { ok: false; nextAt: Date };
 
 /** 10,000 a day, +1,000 for each day in a row (up to +10,000). Missing a day starts the streak again. */
-export function daily(lastDailyAt: Date | null, streak: number, now: Date): DailyResult {
+export const dailyReward = (streak: number): bigint => DAILY_BASE + STREAK_STEP * BigInt(Math.min(Math.max(streak, 1) - 1, STREAK_MAX_BONUS_DAYS));
+
+/**
+ * 10,000 a day, +1,000 for each day in a row (up to +10,000). Missing a day starts the
+ * streak again, unless `saveStreak` (a streak saver): then it carries on, and `saved` is set.
+ */
+export function daily(lastDailyAt: Date | null, streak: number, now: Date, saveStreak = false): DailyResult & { saved?: boolean } {
   if (lastDailyAt && now.getTime() - lastDailyAt.getTime() < DAILY_COOLDOWN_MS) return { ok: false, nextAt: new Date(lastDailyAt.getTime() + DAILY_COOLDOWN_MS) };
-  const next = lastDailyAt && now.getTime() - lastDailyAt.getTime() < STREAK_WINDOW_MS ? streak + 1 : 1;
-  return { ok: true, reward: DAILY_BASE + STREAK_STEP * BigInt(Math.min(next - 1, STREAK_MAX_BONUS_DAYS)), streak: next };
+  const kept = !!lastDailyAt && now.getTime() - lastDailyAt.getTime() < STREAK_WINDOW_MS;
+  const saved = !kept && saveStreak && streak > 0;
+  const next = kept || saved ? streak + 1 : 1;
+  return { ok: true, reward: dailyReward(next), streak: next, ...(saved ? { saved: true } : {}) };
 }
+
+/** Whether claiming now would break their streak (so a streak saver would help). */
+export const streakWouldBreak = (lastDailyAt: Date | null, streak: number, now: Date): boolean =>
+  !!lastDailyAt && streak > 0 && now.getTime() - lastDailyAt.getTime() >= STREAK_WINDOW_MS;
 
 // ---- Work ----
 
@@ -257,12 +269,60 @@ export function settleBlackjack(player: readonly string[], dealer: readonly stri
   return { outcome: 'lose', multiplier: [0n, 1n] };
 }
 
+// ---- Shop ----
+
+export type ItemId = 'charm' | 'energy' | 'saver' | 'insurance';
+export interface ShopItem {
+  id: ItemId;
+  emoji: string;
+  name: string;
+  price: bigint;
+  blurb: string;
+}
+
+/** Things to use. Charm, saver and insurance are used automatically when they help; an energy drink is a button on your work break. */
+export const SHOP_ITEMS: readonly ShopItem[] = [
+  { id: 'energy', emoji: '☕', name: 'energy drink', price: 25_000n, blurb: 'skip your /work break once (tap it when you’re on break)' },
+  { id: 'charm', emoji: '🍀', name: 'lucky charm', price: 50_000n, blurb: 'your next /work pays 2×' },
+  { id: 'saver', emoji: '🔥', name: 'streak saver', price: 250_000n, blurb: 'keeps your daily streak if you miss a day' },
+  { id: 'insurance', emoji: '🛡️', name: 'insurance', price: 1_000_000n, blurb: 'get half back on your next lost bet' },
+];
+/** Nobody needs more than this many of one item. */
+export const MAX_ITEM_STACK = 99;
+
+export interface Title {
+  id: string;
+  emoji: string;
+  name: string;
+  price: bigint;
+}
+
+/** Bragging rights: shown on /balance and next to your name on the leaderboard. */
+export const TITLES: readonly Title[] = [
+  { id: 'star', emoji: '🌟', name: 'rising star', price: 1_000_000n },
+  { id: 'roller', emoji: '🎲', name: 'high roller', price: 1_000_000_000n },
+  { id: 'diamond', emoji: '💎', name: 'diamond paws', price: 100_000_000_000n },
+  { id: 'king', emoji: '👑', name: 'casino king', price: 1_000_000_000_000n },
+  { id: 'legend', emoji: '🌌', name: 'legend', price: 1_000_000_000_000_000n },
+];
+
+export const itemById = (id: string): ShopItem | undefined => SHOP_ITEMS.find((i) => i.id === id);
+export const titleById = (id: string | null | undefined): Title | undefined => TITLES.find((t) => t.id === id);
+/** Inventory key for an owned title. */
+export const titleKey = (id: string) => `title:${id}`;
+/** The shop sells at most this many roles (one page). */
+export const MAX_SHOP_ROLES = 10;
+
 // ---- Leaderboard ----
 
 const PLACE_FALLBACKS = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
 /** The server's `first`…`tenth` emojis by name (`{name|fallback}`), else medals and number keycaps. */
 export const placeBadge = (i: number): string => (PLACE_EMOJI_NAMES[i] ? `{${PLACE_EMOJI_NAMES[i]}|${PLACE_FALLBACKS[i]}}` : `${i + 1}.`);
 
-export function richestLines(rows: readonly { userId: string; balance: bigint }[], currency: string, limit = 10): string[] {
-  return rows.slice(0, limit).map((r, i) => `${placeBadge(i)} <@${r.userId}> - **${formatShort(r.balance)}** ${currency}`);
+/** One line per place: "{first|🥇} <@id> 👑 - **1.25T** pawcoins" (the title's emoji when they wear one). */
+export function richestLines(rows: readonly { userId: string; balance: bigint; title?: string | null }[], currency: string, limit = 10): string[] {
+  return rows.slice(0, limit).map((r, i) => {
+    const title = titleById(r.title);
+    return `${placeBadge(i)} <@${r.userId}>${title ? ` ${title.emoji}` : ''} - **${formatShort(r.balance)}** ${currency}`;
+  });
 }
