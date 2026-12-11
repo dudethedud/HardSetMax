@@ -169,4 +169,25 @@ describe.skipIf(!url)('repping (replaces roletag)', () => {
     await t.service.check(m, { status: 'online', activities: [{ type: 4, state: 'NEW .GG/FEMBOII' }] } as unknown as Presence);
     expect(t.has(m)).toBe(true);
   });
+
+  it('extra tag servers: wearing the exclusives server tag gives the role too; removing it stops counting', async () => {
+    const t = await ready();
+    const EXCLUSIVES = '900000000000000777';
+    const m = t.member(1);
+    (m.user as unknown as { primaryGuild: unknown }).primaryGuild = { identityGuildId: EXCLUSIVES, identityEnabled: true, tag: 'VIP', badge: null };
+    await t.service.check(m);
+    expect(t.has(m)).toBe(false);
+    expect(await t.service.addTagServer(EXCLUSIVES)).toEqual({ ok: true });
+    expect(await t.service.addTagServer(EXCLUSIVES)).toMatchObject({ ok: false });
+    expect(await t.service.addTagServer(GUILD)).toMatchObject({ ok: false });
+    await t.service.check(m);
+    expect(t.has(m)).toBe(true);
+    expect((await t.service.settings()).tagGuildIds).toEqual([EXCLUSIVES]);
+    expect(await t.service.removeTagServer(EXCLUSIVES)).toBe(true);
+    expect(await t.service.removeTagServer(EXCLUSIVES)).toBe(false);
+    await t.service.check(m); // no longer reps: the 10-minute grace starts
+    t.later(11 * MIN);
+    await t.service.check(m);
+    expect(t.has(m)).toBe(false);
+  });
 });

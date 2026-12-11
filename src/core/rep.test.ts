@@ -14,6 +14,13 @@ describe('who reps', () => {
     expect(wearsTag(null, GUILD)).toBe(false);
   });
 
+  it("another server's tag counts when staff added that server (e.g. the exclusives server)", () => {
+    const EXCLUSIVES = '900000000000000777';
+    expect(wearsTag({ identityGuildId: EXCLUSIVES, identityEnabled: true }, [GUILD, EXCLUSIVES])).toBe(true);
+    expect(wearsTag({ identityGuildId: EXCLUSIVES, identityEnabled: true }, [GUILD])).toBe(false);
+    expect(wearsTag({ identityGuildId: null, identityEnabled: true }, [GUILD])).toBe(false);
+  });
+
   it('".gg/femboii" in a custom status, any case; discord.gg/ too; other activities do not count', () => {
     expect(statusReps({ status: 'online', activities: [custom('come say hi .gg/femboii ♡')] })).toBe(true);
     expect(statusReps({ status: 'idle', activities: [custom('DISCORD.GG/FEMBOII')] })).toBe(true);

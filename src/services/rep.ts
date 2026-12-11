@@ -7,7 +7,7 @@
 import type { Client, Guild, GuildMember, Presence } from 'discord.js';
 import { EmbedBuilder } from 'discord.js';
 import { brakeOnLoss, isBraked, NO_BRAKE, type BrakeState } from '../core/dmLimits.js';
-import { REP_GRACE_MS, guideDue, perkLines, repDecision, statusReps, wearsTag } from '../core/rep.js';
+import { MAX_TAG_SERVERS, REP_GRACE_MS, guideDue, perkLines, repDecision, statusReps, wearsTag } from '../core/rep.js';
 import type { Db } from '../db/prisma.js';
 import type { RepSettings } from '../generated/prisma/client.js';
 import type { Logger } from '../logger.js';
@@ -53,6 +53,23 @@ export class RepService {
     this.#settings = await this.db.repSettings.upsert({ where: { guildId: this.guildId }, create: { guildId: this.guildId, perks }, update: { perks } });
   }
 
+  /** Another server whose tag also gives the repping role (e.g. the exclusives server). */
+  async addTagServer(guildId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+    const s = await this.settings();
+    if (guildId === this.guildId) return { ok: false, error: "This server's own tag always counts." };
+    if (s.tagGuildIds.includes(guildId)) return { ok: false, error: 'That server is already on the list.' };
+    if (s.tagGuildIds.length >= MAX_TAG_SERVERS) return { ok: false, error: `At most ${MAX_TAG_SERVERS} other servers. Remove one first.` };
+    this.#settings = await this.db.repSettings.update({ where: { guildId: this.guildId }, data: { tagGuildIds: [...s.tagGuildIds, guildId] } });
+    return { ok: true };
+  }
+
+  async removeTagServer(guildId: string): Promise<boolean> {
+    const s = await this.settings();
+    if (!s.tagGuildIds.includes(guildId)) return false;
+    this.#settings = await this.db.repSettings.update({ where: { guildId: this.guildId }, data: { tagGuildIds: s.tagGuildIds.filter((g) => g !== guildId) } });
+    return true;
+  }
+
   async settings(): Promise<RepSettings> {
     return this.#settings ?? this.load();
   }
@@ -61,7 +78,7 @@ export class RepService {
   repping(member: GuildMember, presence?: Presence | null): { tag: boolean; status: boolean | null } {
     const p = presence ?? member.presence;
     return {
-      tag: wearsTag(member.user.primaryGuild, this.guildId),
+      tag: wearsTag(member.user.primaryGuild, [this.guildId, ...(this.#settings?.tagGuildIds ?? [])]),
       status: statusReps(p ? { status: p.status, activities: p.activities.map((a) => ({ type: a.type, state: a.state })) } : null),
     };
   }
