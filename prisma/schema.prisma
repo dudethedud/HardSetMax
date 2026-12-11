@@ -183,3 +183,19 @@ model ShopRole {
   blurb     String?
   createdAt DateTime @default(now())
 }
+
+// Repping the server (docs/SPEC.md §12): Carter gives one role for wearing the
+// server tag or ".gg/femboii" in a custom status. Statuses are never stored.
+model RepSettings {
+  guildId String  @id
+  /** The repping role Carter gives and takes (also an unlock role for colours). */
+  roleId  String?
+  /** Perks shown in the welcome guide, as staff typed them ("a | b | c"). */
+  perks   String?
+}
+
+// When each member last got the welcome guide DM (at most once every 30 days).
+model RepMember {
+  userId      String   @id
+  lastGuideAt DateTime
+}

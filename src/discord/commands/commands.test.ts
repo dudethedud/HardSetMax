@@ -19,6 +19,7 @@ describe('commands', () => {
       ['slots', 'everyone'],
       ['blackjack', 'everyone'],
       ['economy', 'admin'],
+      ['rep', 'admin'],
     ]);
     const perms = { admin: PermissionFlagsBits.Administrator.toString(), everyone: undefined };
     for (const c of COMMANDS) {
@@ -27,7 +28,8 @@ describe('commands', () => {
     }
     expect((COMMANDS[1]!.data.options ?? []).map((o) => o.name)).toEqual(['setup', 'goal', 'banner', 'tier', 'donor-role', 'add', 'remove', 'list', 'reset']);
     expect((COMMANDS[2]!.data.options ?? []).map((o) => o.name)).toEqual(['on', 'off', 'status']);
-    expect((COMMANDS.at(-1)!.data.options ?? []).map((o) => o.name)).toEqual(['casino-channel', 'leaderboard-channel', 'give', 'take', 'currency', 'shop-role', 'shop-role-remove', 'status', 'reset']);
+    expect((COMMANDS.at(-1)!.data.options ?? []).map((o) => o.name)).toEqual(['role', 'perks', 'status', 'test-guide', 'sweep']);
+    expect((COMMANDS.at(-2)!.data.options ?? []).map((o) => o.name)).toEqual(['casino-channel', 'leaderboard-channel', 'give', 'take', 'currency', 'shop-role', 'shop-role-remove', 'status', 'reset']);
   });
 
   it('has the menu, unlock-role, post and log-channel commands', () => {

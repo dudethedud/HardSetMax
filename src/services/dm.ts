@@ -10,7 +10,8 @@ import type { Logger } from '../logger.js';
 /** "Stop these DMs": a fixed custom ID, so the button works after restarts. */
 export const CHECKIN_STOP_ID = 'checkins:stop';
 
-export type DmKind = 'checkin' | 'colour-removal';
+/** check-in DMs check the opt-out; colour-removal and the rep welcome guide don't (they're about the member's own roles). */
+export type DmKind = 'checkin' | 'colour-removal' | 'rep-guide';
 
 export type DmResult =
   | { status: 'sent' }

@@ -55,11 +55,11 @@ All under `/colours`, guild-only, hidden from everyone without Administrator (`d
 The `menu` option autocompletes menu titles (for admins only).
 
 ## 5. Data
-Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); the economy's `EconomyAccount`, `EconomySettings`, `BlackjackGame`, `InventoryItem` and `ShopRole` (§11). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
+Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); the economy's `EconomyAccount`, `EconomySettings`, `BlackjackGame`, `InventoryItem` and `ShopRole` (§11); repping's `RepSettings` and `RepMember` (§12). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
 
 ## 6. Running
 - Only one copy connects to Discord at a time (`gateway-leader` Postgres advisory lock).
-- Intents: Guilds, **Server Members** (privileged) and Guild Messages (not privileged; no message text without Message Content). The bot needs **Manage Roles** and its role above every colour role.
+- Intents: Guilds, **Server Members** and **Presence** (both privileged), and Guild Messages (not privileged; no message text without Message Content). The bot needs **Manage Roles** and its role above every colour role.
 - Dropdowns use fixed custom IDs (`colours:menu:<id>`) handled by one global handler, so they work after restarts.
 - Commands are registered to `GUILD_ID` on startup. Config comes from environment variables validated with zod (`.env.example`).
 
@@ -125,3 +125,15 @@ A just-for-fun money game: earn with `/daily` and `/work`, gamble in the casino,
 - **`/inventory`** (shown to everyone; only its owner can use the title menu, `inv:title:<owner>`): item counts, and a menu to wear a title (or none).
 - **Look:** every panel is a components v2 container in the server's soft style: lowercase headings with ✧˚₊, pastel accents (blue, mint for wins, rose for losses, butter for jackpots and promotions, lilac for the shop and bag), big `# +11K 🪙` amounts, small `-#` print, and buttons and menus inside the panel. `/balance` shows the member's avatar beside the balance.
 - **Admin** (`/economy`, Administrator): `casino-channel`, `leaderboard-channel`, `give`, `take` (never below 0), `currency name emoji` (default 🪙 pawcoins), `shop-role`, `shop-role-remove`, `status`, `reset confirm:RESET` (wipes every balance, job, streak, item, title and open hand; shop roles stay on sale and bought roles stay on members).
+
+## 12. Repping (replaces the roletag bot)
+Carter gives the **repping role** itself, so the roletag bot isn't needed. Rules are pure in `core/rep.ts`; the service is `services/rep.ts`; the guide is `discord/repUi.ts`.
+
+- **Repping** = wearing **this server's tag** (Discord's `primary_guild` on the user: `identityGuildId` is `GUILD_ID` and it's shown) **or** having **`.gg/femboii`** in a custom status (any case; `discord.gg/femboii` counts). One role for either (`/rep role`), which is also an unlock role for colours (added automatically).
+- **Instant:** checked on every presence update, member update (tag and role changes) and join, plus at startup and in the hourly sweep. No polling.
+- **Offline or invisible:** Discord hides their status, so it counts as unknown and their rep is **kept** until they're seen online without the tag or status.
+- **Stopping:** the role comes off **10 minutes** after they're first seen not repping (a quick status edit or tag swap costs nothing); repping again within the 10 minutes cancels it. The colour then comes off as in §3. If more than 10 reps end within 5 minutes, removals pause (a glitch, like the colour brake) and one ⚠️ embed goes to the log channel.
+- **Welcome guide:** when Carter gives the role, the member gets a components v2 DM ("thank u for repping ✧˚₊", a link to the colour menus' channel, and the perks staff list with `/rep perks a | b | c`), through the shared DM queue (§10), **at most once every 30 days** per member (`RepMember.lastGuideAt`). The check-in opt-out doesn't cover it.
+- **Log channel:** "🏷️ started repping ♡" and "stopped repping, so their repping role came off" (no pings).
+- **Admin** (`/rep`, Administrator): `role`, `perks`, `status` (counts of the role, tag-wearers and status-reppers), `test-guide` (shows the guide privately), `sweep`.
+- **Needs** the **Presence Intent** (privileged) in the Developer Portal, and **Manage Roles** with the bot's role above the repping role. Statuses are read, never stored.
