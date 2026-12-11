@@ -74,34 +74,4 @@ describe('interactions', () => {
     expect(edit).toHaveBeenCalledWith({ components: [] });
   });
 
-  it("a blackjack button from someone else's hand: a private no, nothing changes", async () => {
-    const reply = vi.fn(() => Promise.resolve());
-    const blackjackAction = vi.fn(() => Promise.resolve({ ok: false, error: "This isn't your hand. Start your own with /blackjack." }));
-    const c = { ...ctx(), economy: { blackjackAction } } as unknown as AppContext;
-    await handleInteraction(base({ isButton: () => true, customId: 'bj:hit:7', reply }), c);
-    expect(blackjackAction).toHaveBeenCalledWith(7, 'u1', 'hit');
-    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ content: "This isn't your hand. Start your own with /blackjack.", flags: 64 }));
-  });
-
-  it("someone else's energy drink button: a private no", async () => {
-    const reply = vi.fn(() => Promise.resolve());
-    const work = vi.fn();
-    const c = { ...ctx(), economy: { work } } as unknown as AppContext;
-    await handleInteraction(base({ isButton: () => true, customId: 'eco:energy:someone-else', reply }), c);
-    expect(work).not.toHaveBeenCalled();
-    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ content: "That's not your energy drink ☕", flags: 64 }));
-  });
-
-  it("someone else's (public) shop or bag: a private no, nothing bought", async () => {
-    const reply = vi.fn(() => Promise.resolve());
-    const buyItem = vi.fn();
-    const wearTitle = vi.fn();
-    const c = { ...ctx(), economy: { buyItem, wearTitle } } as unknown as AppContext;
-    await handleInteraction(base({ isButton: () => true, customId: 'shop:100000000000000099:buy:item:charm', reply }), c);
-    await handleInteraction(base({ isStringSelectMenu: () => true, customId: 'inv:title:100000000000000099', values: ['king'], reply }), c);
-    expect(buyItem).not.toHaveBeenCalled();
-    expect(wearTitle).not.toHaveBeenCalled();
-    expect(reply).toHaveBeenCalledTimes(2);
-    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ content: "That's someone else's ♡ open your own with /shop or /inventory.", flags: 64 }));
-  });
 });

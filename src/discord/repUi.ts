@@ -1,6 +1,6 @@
 // The repping welcome guide (docs/SPEC.md §12): a components v2 panel in the
 // server's soft style, sent as a DM when someone starts repping.
-import { COLOURS, panel, type Box } from './economyUi.js';
+import { COLOURS, panel, type Box } from './panel.js';
 
 export function repGuideBox(g: { serverName: string; coloursChannelId: string | null; perks: string[] }): Box {
   const colours = g.coloursChannelId ? `head to <#${g.coloursChannelId}> and pick one from the menus ♡` : 'pick one from the colour menus in the server ♡';

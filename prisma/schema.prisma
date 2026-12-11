@@ -122,68 +122,6 @@ model CheckinState {
   lastRunDay        String?
 }
 
-// Economy (docs/SPEC.md §11). Pawcoins are just for fun: never bought, cashed out
-// or traded for anything real. BIGINT so balances can reach trillions and beyond.
-model EconomyAccount {
-  userId      String    @id
-  balance     BigInt    @default(0)
-  lastDailyAt DateTime?
-  dailyStreak Int       @default(0)
-  lastWorkAt  DateTime?
-  /** Shifts worked: decides the job (promotions). */
-  shifts      Int       @default(0)
-  /** The title they wear (core/economy.ts TITLES id), shown on /balance and the leaderboard. */
-  title       String?
-  createdAt   DateTime  @default(now())
-
-  @@index([balance])
-}
-
-model EconomySettings {
-  guildId              String  @id
-  /** Games only work here. */
-  casinoChannelId      String?
-  /** The live richest-members message, edited as balances change. */
-  leaderboardChannelId String?
-  leaderboardMessageId String?
-  currencyName         String  @default("pawcoins")
-  currencyEmoji        String  @default("🪙")
-}
-
-// A blackjack hand in play, so its buttons keep working after a restart.
-model BlackjackGame {
-  id        Int      @id @default(autoincrement())
-  userId    String
-  /** The bet in play (doubled if they doubled down); already taken from their balance. */
-  bet       BigInt
-  /** Cards left, and each hand, as comma-separated cards like "A♠,10♥". */
-  deck      String
-  player    String
-  dealer    String
-  finished  Boolean  @default(false)
-  createdAt DateTime @default(now())
-
-  @@index([userId, finished])
-}
-
-// What members own from the shop: item counts ("charm", "energy", "saver",
-// "insurance") and titles ("title:king", count 1).
-model InventoryItem {
-  userId String
-  itemId String
-  count  Int    @default(0)
-
-  @@id([userId, itemId])
-}
-
-// Roles admins sell in the shop (existing roles only; the bot never creates or edits roles).
-model ShopRole {
-  roleId    String   @id
-  price     BigInt
-  blurb     String?
-  createdAt DateTime @default(now())
-}
-
 // Repping the server (docs/SPEC.md §12): Carter gives one role for wearing the
 // server tag or ".gg/femboii" in a custom status. Statuses are never stored.
 model RepSettings {
