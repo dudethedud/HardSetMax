@@ -14,6 +14,7 @@ import { ColourMenuService } from './services/colourMenus.js';
 import { DonationService } from './services/donations.js';
 import { CheckinService } from './services/checkins.js';
 import { EconomyService } from './services/economy.js';
+import { RepService } from './services/rep.js';
 import { DmQueue } from './services/dm.js';
 import { startWebhookServer } from './services/webhookServer.js';
 import { acquireGatewayLeader } from './services/gatewayLeader.js';
@@ -69,7 +70,8 @@ const colours = new ColourMenuService(client, env.GUILD_ID, db, log, dms);
 const donations = new DonationService(client, env.GUILD_ID, db, log);
 const checkins = new CheckinService(dms, client, env.GUILD_ID, db, log, env.CHECKIN_DMS === 'on');
 const economy = new EconomyService(client, env.GUILD_ID, db, log);
-const ctx: AppContext = { env, log, db, client, colours, donations, checkins, economy };
+const rep = new RepService(client, env.GUILD_ID, db, log, dms);
+const ctx: AppContext = { env, log, db, client, colours, donations, checkins, economy, rep };
 
 // Steps run in order: stop taking Ko-fi donations before the database closes.
 let webhook: Server | null = null;
@@ -91,7 +93,8 @@ shutdown.add({ name: 'gateway-leader', run: () => leader!.release() });
 const logErrors = (what: string) => (err: unknown) => log.error({ err }, `${what} failed`);
 const sweep = () => {
   const guild = client.guilds.cache.get(env.GUILD_ID);
-  if (guild) void colours.sweep(guild).catch(logErrors('colour sweep'));
+  // Rep first (it may give or take repping roles), then colours.
+  if (guild) void rep.sweep(guild).then(() => colours.sweep(guild)).catch(logErrors('rep/colour sweep'));
 };
 
 client.once(Events.ClientReady, (c) => {
@@ -119,7 +122,14 @@ client.on(Events.MessageCreate, (message) => checkins.noteMessage(message));
 client.on(Events.InteractionCreate, (interaction) => {
   handleInteraction(interaction, ctx).catch(logErrors('interaction handler'));
 });
+client.on(Events.PresenceUpdate, (_before, presence) => {
+  if (presence.member) rep.check(presence.member, presence).catch(logErrors('rep check'));
+});
+client.on(Events.GuildMemberAdd, (member) => {
+  rep.check(member).catch(logErrors('rep check'));
+});
 client.on(Events.GuildMemberUpdate, (_before, after) => {
+  rep.check(after).catch(logErrors('rep check'));
   colours.onMemberUpdate(after).catch(logErrors('colour check'));
 });
 client.on(Events.Error, (err) => log.error({ err }, 'discord client error'));
@@ -127,6 +137,7 @@ client.on(Events.Error, (err) => log.error({ err }, 'discord client error'));
 try {
   await colours.load();
   await economy.load(env.ECONOMY_LEADERBOARD_CHANNEL_ID);
+  await rep.load();
   // Ko-fi donations: only when a token is set, on the host's port.
   const port = env.WEBHOOK_PORT ?? env.SERVER_PORT;
   if (env.KOFI_VERIFICATION_TOKEN && port) {
@@ -139,7 +150,7 @@ try {
   await client.login(env.DISCORD_TOKEN);
 } catch (err) {
   const msg = err instanceof Error ? err.message : String(err);
-  if (msg.includes('disallowed intents')) log.fatal('Discord refused the intents. Turn on Server Members Intent in the Developer Portal.');
+  if (msg.includes('disallowed intents')) log.fatal('Discord refused the intents. Turn on Server Members Intent and Presence Intent in the Developer Portal (Bot page).');
   else log.fatal({ err }, 'startup failed');
   await shutdown.run('startup failed', 1);
 }

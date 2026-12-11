@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createClient, REQUIRED_INTENT_NAMES } from './client.js';
 
 describe('client', () => {
-  it('needs these intents (Server Members is the only privileged one)', () => {
-    expect(REQUIRED_INTENT_NAMES).toEqual(['Guilds', 'GuildMembers', 'GuildMessages']);
+  it('needs these intents (Server Members and Presence are privileged)', () => {
+    expect(REQUIRED_INTENT_NAMES).toEqual(['Guilds', 'GuildMembers', 'GuildMessages', 'GuildPresences']);
   });
 
   it('keeps no messages in memory: check-ins only need when members talk', async () => {
