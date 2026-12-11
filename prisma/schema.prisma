@@ -192,6 +192,8 @@ model RepSettings {
   roleId  String?
   /** Perks shown in the welcome guide, as staff typed them ("a | b | c"). */
   perks   String?
+  /** Other servers whose tags also give the repping role (e.g. the exclusives server). */
+  tagGuildIds String[] @default([])
 }
 
 // When each member last got the welcome guide DM (at most once every 30 days).

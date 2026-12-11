@@ -1,4 +1,5 @@
-// Repping the server (pure, docs/SPEC.md §12): wearing this server's tag, or having
+// Repping the server (pure, docs/SPEC.md §12): wearing this server's tag (or another
+// server's tag staff added, like the exclusives server), or having
 // ".gg/femboii" in your custom status. Carter gives one repping role for either, and
 // takes it off 10 minutes after both stop. Discord hides statuses of offline and
 // invisible members, so for them the status is "unknown" and their rep is kept.
@@ -17,9 +18,13 @@ export interface PrimaryGuild {
   identityEnabled: boolean | null;
 }
 
-/** Wearing this server's tag (and showing it). */
-export function wearsTag(primaryGuild: PrimaryGuild | null | undefined, guildId: string): boolean {
-  return !!primaryGuild && primaryGuild.identityGuildId === guildId && primaryGuild.identityEnabled !== false;
+/** Most extra servers whose tags also count (besides this one). */
+export const MAX_TAG_SERVERS = 10;
+
+/** Wearing (and showing) the tag of one of these servers: this server, plus any extra ones staff added. */
+export function wearsTag(primaryGuild: PrimaryGuild | null | undefined, guildIds: string | readonly string[]): boolean {
+  const ids = typeof guildIds === 'string' ? [guildIds] : guildIds;
+  return !!primaryGuild && !!primaryGuild.identityGuildId && ids.includes(primaryGuild.identityGuildId) && primaryGuild.identityEnabled !== false;
 }
 
 /**
