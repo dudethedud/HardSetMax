@@ -47,6 +47,8 @@ describe.skipIf(!url)('runMigrations', () => {
     expect(tables).not.toContain('VipMember');
     // The Christmas invite event's tables were removed.
     for (const gone of ['InviteJoin', 'InviteEventState', 'PersonalInvite', 'KnownMember', 'DisqualifiedInviter', 'InviteFlag']) expect(tables).not.toContain(gone);
+    // The economy's tables were removed too.
+    for (const gone of ['EconomyAccount', 'EconomySettings', 'BlackjackGame', 'InventoryItem', 'ShopRole']) expect(tables).not.toContain(gone);
     const rows = await c.query<{ n: number }>("SELECT count(*)::int AS n FROM _prisma_migrations WHERE finished_at IS NOT NULL AND applied_steps_count = 1");
     expect(rows.rows[0]?.n).toBe(applied.length);
     await c.end();
