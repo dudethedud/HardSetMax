@@ -84,9 +84,14 @@ export class RepService {
   }
 
   /** Checks one member (on every tag/status/role change, on join, and in the sweep). */
-  async check(member: GuildMember, presence?: Presence | null): Promise<void> {
+  async check(given: GuildMember, presence?: Presence | null): Promise<void> {
     const roleId = this.roleId;
-    if (!roleId || member.guild.id !== this.guildId || member.user.bot) return;
+    if (!roleId || given.guild.id !== this.guildId || given.user.bot) return;
+    // When someone comes online and isn't cached yet, discord.js makes a placeholder
+    // member with no roles and no join date. Its roles can't be trusted (it would look
+    // like they never have the repping role), so fetch the real member once first.
+    const member = given.joinedTimestamp === null ? await given.guild.members.fetch({ user: given.id, force: true }).catch(() => null) : given;
+    if (!member) return;
     const r = this.repping(member, presence);
     const hasRole = member.roles.cache.has(roleId);
     const action = repDecision({ ...r, hasRole, pendingSince: this.#pending.get(member.id) ?? null, now: this.now() });
