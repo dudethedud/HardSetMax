@@ -37,7 +37,10 @@ describe.skipIf(!url)('repping (replaces roletag)', () => {
       members: {
         me: { roles: { highest: { position: 50 } } },
         cache: members,
-        fetch: (uid?: string) => (uid === undefined ? Promise.resolve(members) : members.has(uid) ? Promise.resolve(members.get(uid)) : Promise.reject(new Error('Unknown Member'))),
+        fetch: (q?: string | { user: string }) => {
+          const uid = typeof q === 'object' ? q.user : q;
+          return uid === undefined ? Promise.resolve(members) : members.has(uid) ? Promise.resolve(members.get(uid)) : Promise.reject(new Error('Unknown Member'));
+        },
       },
     } as unknown as Guild;
     roles.set(REP, { id: REP, guild, managed: false, position: 10, permissions: new PermissionsBitField(0n) } as unknown as Role);
@@ -189,5 +192,23 @@ describe.skipIf(!url)('repping (replaces roletag)', () => {
     t.later(11 * MIN);
     await t.service.check(m);
     expect(t.has(m)).toBe(false);
+  });
+
+  it('a placeholder member (came online, not cached: no roles, no join date) is fetched fresh before deciding', async () => {
+    const t = await ready();
+    // The real member has the repping role but doesn't rep any more.
+    const real = t.member(1, { status: 'nothing here', roles: [REP] });
+    const placeholder = { ...real, joinedTimestamp: null, roles: { cache: new Collection() } } as unknown as GuildMember;
+    await t.service.check(placeholder);
+    expect(t.timers).toHaveLength(1); // the grace started for the real member
+    t.later(11 * MIN);
+    await t.service.check(placeholder);
+    expect(t.has(real)).toBe(false); // removed: it saw the real roles
+    // And someone who reps and already has the role: no second "started repping".
+    const rep = t.member(2, { tag: true, roles: [REP] });
+    const before = t.logged.length;
+    await t.service.check({ ...rep, joinedTimestamp: null, roles: { cache: new Collection() } } as unknown as GuildMember);
+    expect(t.logged.length).toBe(before + 0);
+    expect(t.dms).toHaveLength(0);
   });
 });
