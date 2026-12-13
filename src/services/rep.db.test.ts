@@ -1,7 +1,7 @@
 // Needs a real Postgres with migrations applied: set TEST_DATABASE_URL to run.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { pino } from 'pino';
-import { Collection, PermissionsBitField, type Client, type Guild, type GuildMember, type Presence, type Role } from 'discord.js';
+import { Collection, PermissionsBitField, type Client, type Guild, type GuildMember, type Presence, type Role, type User } from 'discord.js';
 import { createDb, type Db } from '../db/prisma.js';
 import { DmQueue } from './dm.js';
 import { RepService } from './rep.js';
@@ -210,5 +210,22 @@ describe.skipIf(!url)('repping (replaces roletag)', () => {
     await t.service.check({ ...rep, joinedTimestamp: null, roles: { cache: new Collection() } } as unknown as GuildMember);
     expect(t.logged.length).toBe(before + 0);
     expect(t.dms).toHaveLength(0);
+  });
+
+  it('putting the server tag on arrives as a user update: the role is given straight away', async () => {
+    const t = await ready();
+    const m = t.member(1, { status: 'hi' });
+    (t.guild as unknown as { members: { cache: Collection<string, GuildMember> } }).members.cache.set(m.id, m);
+    const client = (t.service as unknown as { client: { guilds?: unknown } }).client;
+    client.guilds = { cache: new Map([[GUILD, t.guild]]) };
+    const before = { id: m.id, primaryGuild: null } as unknown as User;
+    const after = { id: m.id, primaryGuild: { identityGuildId: GUILD, identityEnabled: true, tag: 'SOFT', badge: null } } as unknown as User;
+    (m.user as unknown as { primaryGuild: unknown }).primaryGuild = after.primaryGuild;
+    await t.service.onUserUpdate(before, after);
+    expect(t.has(m)).toBe(true);
+    // A user change that isn't the tag (e.g. a new avatar): nothing to do.
+    const other = t.member(2, { tag: true });
+    await t.service.onUserUpdate({ id: other.id, primaryGuild: null } as unknown as User, { id: other.id, primaryGuild: null } as unknown as User);
+    expect(t.has(other)).toBe(false);
   });
 });

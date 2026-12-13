@@ -120,6 +120,10 @@ client.on(Events.PresenceUpdate, (_before, presence) => {
 client.on(Events.GuildMemberAdd, (member) => {
   rep.check(member).catch(logErrors('rep check'));
 });
+// Server tag changes only arrive as user updates.
+client.on(Events.UserUpdate, (before, after) => {
+  rep.onUserUpdate(before, after).catch(logErrors('rep check'));
+});
 client.on(Events.GuildMemberUpdate, (_before, after) => {
   rep.check(after).catch(logErrors('rep check'));
   colours.onMemberUpdate(after).catch(logErrors('colour check'));
