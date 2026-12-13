@@ -4,7 +4,7 @@
 // stop, the role comes off 10 minutes later (a quick edit doesn't cost them), and the
 // colour comes off with it as before. Offline members keep their rep (Discord hides
 // their status). An hourly sweep catches anything missed. Rules: core/rep.ts.
-import type { Client, Guild, GuildMember, Presence } from 'discord.js';
+import type { Client, Guild, GuildMember, PartialUser, Presence, User } from 'discord.js';
 import { EmbedBuilder } from 'discord.js';
 import { brakeOnLoss, isBraked, NO_BRAKE, type BrakeState } from '../core/dmLimits.js';
 import { MAX_TAG_SERVERS, REP_GRACE_MS, guideDue, perkLines, repDecision, statusReps, wearsTag } from '../core/rep.js';
@@ -81,6 +81,21 @@ export class RepService {
       tag: wearsTag(member.user.primaryGuild, [this.guildId, ...(this.#settings?.tagGuildIds ?? [])]),
       status: statusReps(p ? { status: p.status, activities: p.activities.map((a) => ({ type: a.type, state: a.state })) } : null),
     };
+  }
+
+  /**
+   * Someone's account changed. A server tag change arrives only as this (discord.js
+   * doesn't report it as a member or presence change), so check them straight away.
+   */
+  async onUserUpdate(before: User | PartialUser, after: User): Promise<void> {
+    const a = before.primaryGuild ?? null;
+    const b = after.primaryGuild ?? null;
+    if (a?.identityGuildId === b?.identityGuildId && a?.identityEnabled === b?.identityEnabled) return;
+    const guild = this.client.guilds.cache.get(this.guildId);
+    const member = guild ? (guild.members.cache.get(after.id) ?? (await guild.members.fetch(after.id).catch(() => null))) : null;
+    if (!member) return;
+    this.log.info({ userId: after.id, tagServer: b?.identityGuildId ?? null }, 'rep: server tag changed');
+    await this.check(member);
   }
 
   /** Checks one member (on every tag/status/role change, on join, and in the sweep). */
