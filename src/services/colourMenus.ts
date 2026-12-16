@@ -48,6 +48,12 @@ export class ColourMenuService {
   pause: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   /** Mass-removal brake: many reppers losing their colour at once looks like another bot glitching. */
   #brake: BrakeState = NO_BRAKE;
+  /**
+   * Whether Carter can see this member repping right now (server tag or .gg/femboii
+   * status; set from the rep service). If they do, a missing repping role is about to
+   * be given back (another bot removed it, or it's in flight), so their colour stays.
+   */
+  stillReps: ((member: GuildMember) => boolean) | null = null;
 
   constructor(
     private readonly client: Client,
@@ -280,6 +286,7 @@ export class ColourMenuService {
   async onMemberUpdate(member: GuildMember): Promise<number> {
     if (member.guild.id !== this.guildId || member.user.bot) return 0;
     if (!coloursToStrip(new Set(member.roles.cache.keys()), this.#unlock, this.#colourRoles).length) return 0;
+    if (this.#keepsRepping(member)) return 0;
     const brake = brakeOnLoss(this.#brake, this.now());
     this.#brake = brake.state;
     if (!brake.braked) return this.check(member);
@@ -298,10 +305,17 @@ export class ColourMenuService {
     return 0;
   }
 
+  /** They still rep, so their colour isn't taken off (the repping role is coming back). */
+  #keepsRepping(member: GuildMember): boolean {
+    if (!this.stillReps?.(member)) return false;
+    this.log.info({ userId: member.id }, 'colour kept: they still rep (the repping role is being given back)');
+    return true;
+  }
+
   async check(member: GuildMember): Promise<number> {
     if (member.guild.id !== this.guildId || member.user.bot) return 0;
     const strip = coloursToStrip(new Set(member.roles.cache.keys()), this.#unlock, this.#colourRoles);
-    if (!strip.length) return 0;
+    if (!strip.length || this.#keepsRepping(member)) return 0;
     try {
       await member.roles.remove(strip, 'Colour menu: no longer reps the server');
     } catch (err) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GUIDE_EVERY_MS, REP_GRACE_MS, guideDue, perkLines, repDecision, statusReps, wearsTag } from './rep.js';
+import { GUIDE_EVERY_MS, REP_GRACE_MS, guideDue, mayStillRep, perkLines, repDecision, statusReps, wearsTag } from './rep.js';
 
 const GUILD = '900000000000000001';
 const now = new Date('2026-12-11T20:00:00Z');
@@ -71,5 +71,14 @@ describe('the welcome guide', () => {
   it('perks typed with | become lines', () => {
     expect(perkLines('custom colours |  2x daily|| image perms ')).toEqual(['custom colours', '2x daily', 'image perms']);
     expect(perkLines(null)).toEqual([]);
+  });
+});
+
+describe('mayStillRep', () => {
+  it('keeps the colour for the tag, the status, or an offline member', () => {
+    expect(mayStillRep({ tag: true, status: false })).toBe(true);
+    expect(mayStillRep({ tag: false, status: true })).toBe(true);
+    expect(mayStillRep({ tag: false, status: null })).toBe(true); // offline: Bleed may have dropped the role
+    expect(mayStillRep({ tag: false, status: false })).toBe(false);
   });
 });

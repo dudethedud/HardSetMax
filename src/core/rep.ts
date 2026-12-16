@@ -53,6 +53,15 @@ export function repDecision(f: { tag: boolean; status: boolean | null; hasRole: 
   return 'start-grace';
 }
 
+/**
+ * Whether a member's colour should stay even though their repping role is missing:
+ * they wear the tag or `.gg/femboii`, or they're offline and Carter can't tell yet
+ * (other bots, like Bleed's vanity role, drop the role when a status vanishes offline).
+ */
+export function mayStillRep(r: { tag: boolean; status: boolean | null }): boolean {
+  return r.tag || r.status !== false;
+}
+
 /** Whether they should get the welcome guide (not more than once every 30 days). */
 export function guideDue(lastGuideAt: Date | null, now: Date): boolean {
   return !lastGuideAt || now.getTime() - lastGuideAt.getTime() >= GUIDE_EVERY_MS;
