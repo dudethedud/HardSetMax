@@ -121,7 +121,17 @@ client.on(Events.InteractionCreate, (interaction) => {
   handleInteraction(interaction, ctx).catch(logErrors('interaction handler'));
 });
 client.on(Events.PresenceUpdate, (_before, presence) => {
-  if (presence.member) rep.check(presence.member, presence).catch(logErrors('rep check'));
+  if (!presence.member) return;
+  rep
+    .check(presence.member, presence)
+    // Then the colour check, so someone seen online without the tag or status (after another
+    // bot dropped their repping role while they were offline) loses their colour right away.
+    // rep.check has fetched the real member if the event only had a placeholder.
+    .then(() => {
+      const member = presence.guild?.members.cache.get(presence.userId);
+      return member && member.joinedTimestamp !== null ? colours.onMemberUpdate(member) : 0;
+    })
+    .catch(logErrors('rep/colour check'));
 });
 client.on(Events.GuildMemberAdd, (member) => {
   rep.check(member).catch(logErrors('rep check'));
