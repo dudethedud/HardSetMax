@@ -299,4 +299,20 @@ describe.skipIf(!url)('colour menus', () => {
     const last = (t.sent.at(-1)!.opts['embeds'] as { toJSON(): { fields: { name: string; value: string }[] } }[])[0]!.toJSON();
     expect(last.fields.find((f) => f.name === 'DM')?.value).toBe('Skipped (DM limit: 30 an hour)');
   });
+
+  it('someone Carter sees repping keeps their colour even if the repping role is briefly missing', async () => {
+    const t = setup();
+    await withMenus(t);
+    await t.service.setLogChannel(LOG);
+    const m = t.member('500000000000000001', [ROSE]); // colour, but the unlock role was just removed
+    t.service.stillReps = (member) => member.id === '500000000000000001';
+    expect(await t.service.onMemberUpdate(m)).toBe(0);
+    expect(await t.service.check(m)).toBe(0);
+    expect([...m.roles.cache.keys()]).toEqual([ROSE]);
+    expect(t.dms).toHaveLength(0);
+    // Someone who really stopped repping still loses it.
+    const gone = t.member('500000000000000002', [GOLD]);
+    expect(await t.service.onMemberUpdate(gone)).toBe(1);
+    expect([...gone.roles.cache.keys()]).toEqual([]);
+  });
 });

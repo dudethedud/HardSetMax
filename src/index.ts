@@ -67,6 +67,12 @@ const colours = new ColourMenuService(client, env.GUILD_ID, db, log, dms);
 const donations = new DonationService(client, env.GUILD_ID, db, log);
 const checkins = new CheckinService(dms, client, env.GUILD_ID, db, log, env.CHECKIN_DMS === 'on');
 const rep = new RepService(client, env.GUILD_ID, db, log, dms);
+// Someone Carter sees repping never loses their colour, even if another bot briefly removes the repping role.
+colours.stillReps = (member) => {
+  if (!rep.roleId) return false;
+  const r = rep.repping(member);
+  return r.tag || r.status === true;
+};
 const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep };
 
 // Steps run in order: stop taking Ko-fi donations before the database closes.
