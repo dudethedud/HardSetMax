@@ -1,5 +1,6 @@
 // The colour menu bot (docs/SPEC.md): starts after taking the gateway-leader lock,
 // so only one copy is ever connected to Discord.
+import { mayStillRep } from './core/rep.js';
 import type { Server } from 'node:http';
 import { Events } from 'discord.js';
 import { loadEnv } from './config/env.js';
@@ -70,8 +71,7 @@ const rep = new RepService(client, env.GUILD_ID, db, log, dms);
 // Someone Carter sees repping never loses their colour, even if another bot briefly removes the repping role.
 colours.stillReps = (member) => {
   if (!rep.roleId) return false;
-  const r = rep.repping(member);
-  return r.tag || r.status === true;
+  return mayStillRep(rep.repping(member));
 };
 const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep };
 
