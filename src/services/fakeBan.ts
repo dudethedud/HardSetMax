@@ -25,18 +25,22 @@ export async function handleFakeBan(message: Message, guildId: string, log: Logg
   if (!target) return false;
   // Hide the evidence (needs Manage Messages; fine if it can't).
   await message.delete().catch(() => undefined);
-  await message.channel.send({
-    ...fakeBanPanel({
-      targetId: target.id,
-      targetName: target.displayName,
-      avatarUrl: target.displayAvatarURL({ size: 256 }),
-      moderatorId: message.author.id,
-      reason: cmd.reason ?? pick(TROLL_REASONS, random),
-      caseNo: caseNumber(random),
-      quip: pick(TROLL_QUIPS, random),
-    }),
-    allowedMentions: { parse: [] },
-  });
+  const ban = {
+    targetId: target.id,
+    targetName: target.displayName,
+    avatarUrl: target.displayAvatarURL({ size: 256 }),
+    moderatorId: message.author.id,
+    reason: cmd.reason ?? pick(TROLL_REASONS, random),
+    caseNo: caseNumber(random),
+    quip: pick(TROLL_QUIPS, random),
+  };
+  try {
+    await message.channel.send({ ...fakeBanPanel(ban), allowedMentions: { parse: [] } });
+  } catch (err) {
+    // The "More information" dropdown is a preview component; if Discord refuses it, send the ban without it.
+    log.warn({ err }, 'fake ban: Discord refused the dropdown, sending without it');
+    await message.channel.send({ ...fakeBanPanel(ban, { collapsible: false }), allowedMentions: { parse: [] } });
+  }
   log.info({ by: message.author.id, target: target.id }, 'fake ban posted (nobody was banned)');
   return true;
 }

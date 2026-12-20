@@ -21,7 +21,7 @@ function fakeMessage(content: string, { admin = true, guildId = GUILD, replyTo =
     mentions: { repliedUser: replyTo ? { id: replyTo } : null },
     client: { users: { fetch: (id: string) => Promise.resolve({ id, displayName: 'bestie', displayAvatarURL: () => 'https://cdn.example/a.png' }) } },
     delete: vi.fn(() => Promise.resolve()),
-    channel: { send: vi.fn((m: unknown) => (sent.push(m), Promise.resolve())) },
+    channel: { send: vi.fn((m: unknown): Promise<void> => (sent.push(m), Promise.resolve())) },
   };
   return { message: message as unknown as Message, raw: message, sent, ban };
 }
@@ -38,7 +38,19 @@ describe('fake .ban', () => {
     expect(json).toContain('bestie has been banned');
     expect(json).toContain('too fluffy');
     expect(json).toContain('fakeban:appeal');
+    expect(json).toContain('"type":24');
+    expect(json).toContain('More information');
     expect(t.ban).not.toHaveBeenCalled();
+  });
+
+  it('sends the ban without the dropdown if Discord refuses it', async () => {
+    const t = fakeMessage(`.ban <@${TARGET}>`);
+    t.raw.channel.send.mockImplementationOnce(() => Promise.reject(new Error('Invalid Form Body')));
+    expect(await handleFakeBan(t.message, GUILD, log, () => 0)).toBe(true);
+    expect(t.sent).toHaveLength(1);
+    const json = JSON.stringify(t.sent[0]);
+    expect(json).toContain('has been banned');
+    expect(json).not.toContain('More information');
   });
 
   it('works as a reply with a made-up reason', async () => {
