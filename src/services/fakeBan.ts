@@ -3,7 +3,7 @@
 // change, nobody is DMed. Message text is only read here to spot the command, never stored.
 import { PermissionFlagsBits, type Message } from 'discord.js';
 import { checkAccess } from '../core/access.js';
-import { TROLL_QUIPS, TROLL_REASONS, caseNumber, parseFakeBan, pick } from '../core/fakeBan.js';
+import { parseFakeBan, pick, rollFakeBan } from '../core/fakeBan.js';
 import type { Db } from '../db/prisma.js';
 import { fakeBanPanel } from '../discord/fakeBanUi.js';
 import type { Logger } from '../logger.js';
@@ -62,12 +62,9 @@ export class FakeBanService {
     await message.delete().catch(() => undefined);
     const ban = {
       targetId: target.id,
-      targetName: target.displayName,
       avatarUrl: target.displayAvatarURL({ size: 256 }),
       moderatorId: message.author.id,
-      reason: cmd.reason ?? pick(TROLL_REASONS, this.random),
-      caseNo: caseNumber(this.random),
-      quip: pick(TROLL_QUIPS, this.random),
+      roll: rollFakeBan(target.displayName, cmd.reason, this.random),
     };
     const banner = await this.randomBanner().catch((err: unknown) => (this.log.warn({ err }, 'fake ban: could not load a banner'), null));
     const send = (collapsible: boolean) =>

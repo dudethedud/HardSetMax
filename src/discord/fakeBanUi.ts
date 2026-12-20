@@ -1,5 +1,6 @@
 // The fake ban's components v2 panel: looks like a real ban, reads like a troll.
 import { ButtonBuilder, ButtonStyle, type APIContainerComponent, type APIMessageTopLevelComponent, type JSONEncodable, type MessageFlags } from 'discord.js';
+import type { FakeBanRoll } from '../core/fakeBan.js';
 import { panel } from './panel.js';
 
 /** Fixed ID so the Appeal button works after restarts. */
@@ -28,35 +29,21 @@ export type FakeBanBox = { components: JSONEncodable<APIMessageTopLevelComponent
 
 export interface FakeBan {
   targetId: string;
-  targetName: string;
   avatarUrl: string;
   moderatorId: string;
-  reason: string;
-  caseNo: number;
-  quip: string;
+  /** The random bits (core/fakeBan.ts rollFakeBan). */
+  roll: FakeBanRoll;
 }
 
-/** The "More information" dropdown: trolly made-up ban details. */
-export function moreInfo(caseNo: number): object {
+/** The "More information" dropdown: 5 random trolly ban details. */
+export function moreInfo(roll: FakeBanRoll): object {
   return {
     type: COLLAPSIBLE_TYPE,
     items: [
       {
         label: 'More information',
         description: 'Click to expand',
-        components: [
-          {
-            type: 10,
-            content: [
-              `${n(5)} **ip address:** 127.0.0.1 (logged)`,
-              `${n(6)} **ban evasion detection:** enabled`,
-              `${n(7)} **last seen:** touching grass (allegedly)`,
-              `${n(8)} **witnesses:** literally everyone`,
-              `${n(9)} **appeal window:** closed 3 seconds ago`,
-              `-# report #${caseNo} has been forwarded to their mom`,
-            ].join('\n'),
-          },
-        ],
+        components: [{ type: 10, content: [...roll.info.map((line, i) => `${n(5 + i)} ${line}`), `-# report #${roll.caseNo} has been forwarded to their mom 📞`].join('\n') }],
       },
     ],
   };
@@ -68,24 +55,24 @@ export function moreInfo(caseNo: number): object {
  */
 export function fakeBanPanel(b: FakeBan, { collapsible = true, bannerName = null as string | null } = {}): FakeBanBox {
   const box = panel(BAN_RED, [
-    { section: `## 🔨 ${b.targetName} has been banned\n<@${b.targetId}> is gone. ${b.quip}`, thumbnail: b.avatarUrl },
+    { section: `## ${b.roll.title}\n<@${b.targetId}> is gone. ${b.roll.quip}`, thumbnail: b.avatarUrl },
     { divider: true },
     {
       text: [
-        `${n(0)} **reason:** ${b.reason}`,
+        `${n(0)} **reason:** ${b.roll.reason}`,
         `${n(1)} **moderator:** <@${b.moderatorId}>`,
-        `${n(2)} **duration:** forever (and a day)`,
-        `${n(3)} **aura lost:** -${(b.caseNo * 7) % 10000}`,
-        `${n(4)} **case:** #${b.caseNo}`,
+        `${n(2)} **duration:** ${b.roll.duration}`,
+        `${n(3)} **aura lost:** -${b.roll.auraLost.toLocaleString('en-US')} 📉`,
+        `${n(4)} **case:** #${b.roll.caseNo}`,
       ].join('\n'),
     },
     { divider: true },
     { buttons: [new ButtonBuilder().setCustomId(FAKE_BAN_APPEAL_ID).setLabel('Appeal').setEmoji('📨').setStyle(ButtonStyle.Secondary)] },
-    { text: '-# appeal success rate: 0% · this action cannot be undone' },
+    { text: `-# ${b.roll.footer}` },
   ]);
   const json = box.components[0]!.toJSON();
   // The dropdown goes under the ban details, before the divider and Appeal button.
-  if (collapsible) json.components.splice(3, 0, moreInfo(b.caseNo) as APIContainerComponent['components'][number]);
+  if (collapsible) json.components.splice(3, 0, moreInfo(b.roll) as APIContainerComponent['components'][number]);
   const container: JSONEncodable<APIMessageTopLevelComponent> = { toJSON: () => json };
   const gallery = { type: 12, items: [{ media: { url: `attachment://${bannerName}` } }] } as APIMessageTopLevelComponent;
   const banner: JSONEncodable<APIMessageTopLevelComponent> | null = bannerName ? { toJSON: () => gallery } : null;
