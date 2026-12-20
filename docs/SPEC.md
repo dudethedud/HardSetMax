@@ -118,3 +118,9 @@ Carter gives the **repping role** itself, so the roletag bot isn't needed. Rules
 - **Log channel:** "🏷️ started repping ♡" and "stopped repping, so their repping role came off" (no pings).
 - **Admin** (`/rep`, Administrator): `role`, `perks`, `tag-server-add`, `tag-server-remove`, `status` (counts of the role, tag-wearers and status-reppers), `test-guide` (shows the guide privately), `sweep`.
 - **Needs** the **Presence Intent** (privileged) in the Developer Portal, and **Manage Roles** with the bot's role above the repping role. Statuses are read, never stored.
+
+## 13. Fake `.ban` (a prank)
+- Admins (Administrator or the owner) type `.ban @user [reason]`, `.ban <user ID> [reason]`, or reply to someone with `.ban`. Carter deletes the command (if it has Manage Messages) and posts a real-looking, trolly components v2 ban panel: 🔨 *name has been banned*, their avatar, the reason (a made-up one like "skill issue" if none was given), the moderator, "forever (and a day)", "aura lost", a case number, and an **Appeal** button that always answers (only to the presser) that the appeal was denied.
+- **It does nothing:** nobody is banned, no roles change, nobody is DMed, and nothing is stored. Nobody is pinged.
+- Anyone else typing `.ban` sees nothing happen.
+- It needs the **Message Content intent** (privileged). Carter asks Discord at start whether it's switched on and only requests it then, so with it off Carter still logs in and `.ban` just does nothing (a warning is logged). Message text is only read to spot `.ban` and never stored.
