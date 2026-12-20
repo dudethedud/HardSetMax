@@ -71,6 +71,6 @@ describe('banner GIFs', () => {
   it('are 10 different direct https GIF links', () => {
     expect(BANNER_GIFS).toHaveLength(10);
     expect(new Set(BANNER_GIFS).size).toBe(10);
-    for (const url of BANNER_GIFS) expect(url).toMatch(/^https:\/\/files\.catbox\.moe\/[a-z0-9]{6}\.gif$/);
+    for (const url of BANNER_GIFS) expect(url).toMatch(/^https:\/\/i\.yourimageshare\.com\/[A-Za-z0-9]{10}\.gif$/);
   });
 });
