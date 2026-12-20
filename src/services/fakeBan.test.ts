@@ -1,0 +1,57 @@
+import { describe, expect, it, vi } from 'vitest';
+import pino from 'pino';
+import type { Message } from 'discord.js';
+import { handleFakeBan } from './fakeBan.js';
+
+const GUILD = '900000000000000001';
+const ADMIN = '500000000000000001';
+const TARGET = '500000000000000002';
+
+function fakeMessage(content: string, { admin = true, guildId = GUILD, replyTo = null as string | null } = {}) {
+  const ban = vi.fn();
+  const sent: unknown[] = [];
+  const message = {
+    content,
+    author: { id: ADMIN, bot: false },
+    webhookId: null,
+    guildId,
+    inGuild: () => true,
+    guild: { ownerId: '1', members: { ban } },
+    member: { permissions: { has: () => admin } },
+    mentions: { repliedUser: replyTo ? { id: replyTo } : null },
+    client: { users: { fetch: (id: string) => Promise.resolve({ id, displayName: 'bestie', displayAvatarURL: () => 'https://cdn.example/a.png' }) } },
+    delete: vi.fn(() => Promise.resolve()),
+    channel: { send: vi.fn((m: unknown) => (sent.push(m), Promise.resolve())) },
+  };
+  return { message: message as unknown as Message, raw: message, sent, ban };
+}
+
+const log = pino({ level: 'silent' });
+
+describe('fake .ban', () => {
+  it('admins get a real-looking ban panel; nobody is banned', async () => {
+    const t = fakeMessage(`.ban <@${TARGET}> too fluffy`);
+    expect(await handleFakeBan(t.message, GUILD, log, () => 0)).toBe(true);
+    expect(t.raw.delete).toHaveBeenCalled();
+    expect(t.sent).toHaveLength(1);
+    const json = JSON.stringify(t.sent[0]);
+    expect(json).toContain('bestie has been banned');
+    expect(json).toContain('too fluffy');
+    expect(json).toContain('fakeban:appeal');
+    expect(t.ban).not.toHaveBeenCalled();
+  });
+
+  it('works as a reply with a made-up reason', async () => {
+    const t = fakeMessage('.ban', { replyTo: TARGET });
+    expect(await handleFakeBan(t.message, GUILD, log, () => 0)).toBe(true);
+    expect(JSON.stringify(t.sent[0])).toContain('skill issue');
+  });
+
+  it('members, other servers, and a .ban with no target do nothing', async () => {
+    for (const t of [fakeMessage(`.ban <@${TARGET}>`, { admin: false }), fakeMessage(`.ban <@${TARGET}>`, { guildId: '9' }), fakeMessage('.ban'), fakeMessage('hello')]) {
+      expect(await handleFakeBan(t.message, GUILD, log)).toBe(false);
+      expect(t.raw.delete).not.toHaveBeenCalled();
+      expect(t.sent).toHaveLength(0);
+    }
+  });
+});

@@ -1,12 +1,13 @@
 // The colour menu bot (docs/SPEC.md): starts after taking the gateway-leader lock,
 // so only one copy is ever connected to Discord.
+import { handleFakeBan } from './services/fakeBan.js';
 import { mayStillRep } from './core/rep.js';
 import type { Server } from 'node:http';
 import { Events } from 'discord.js';
 import { loadEnv } from './config/env.js';
 import { explainDbError, pgConfig } from './db/connection.js';
 import { createDb } from './db/prisma.js';
-import { createClient } from './discord/client.js';
+import { createClient, addMessageContentIfAllowed } from './discord/client.js';
 import type { AppContext } from './discord/commands/types.js';
 import { handleInteraction } from './discord/interactions.js';
 import { registerCommands } from './discord/registerCommands.js';
@@ -116,7 +117,10 @@ client.once(Events.ClientReady, (c) => {
     setInterval(checkinTick, CHECKIN_TICK_MS).unref();
   }
 });
-client.on(Events.MessageCreate, (message) => checkins.noteMessage(message));
+client.on(Events.MessageCreate, (message) => {
+  checkins.noteMessage(message);
+  if (message.content.startsWith('.')) handleFakeBan(message, env.GUILD_ID, log).catch(logErrors('fake ban'));
+});
 client.on(Events.InteractionCreate, (interaction) => {
   handleInteraction(interaction, ctx).catch(logErrors('interaction handler'));
 });
@@ -158,6 +162,11 @@ try {
     log.warn('KOFI_VERIFICATION_TOKEN is set but there is no port (WEBHOOK_PORT or SERVER_PORT): Ko-fi donations are off');
   }
   await registerCommands(env, log);
+  const canReadMessages = await addMessageContentIfAllowed(client, env.DISCORD_TOKEN).catch((err: unknown) => {
+    log.warn({ err }, 'could not check the Message Content intent');
+    return false;
+  });
+  if (!canReadMessages) log.warn('Message Content intent is off (Developer Portal → Bot): the fake .ban won\'t work');
   await client.login(env.DISCORD_TOKEN);
 } catch (err) {
   const msg = err instanceof Error ? err.message : String(err);
