@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import pino from 'pino';
 import type { Message } from 'discord.js';
-import type { Db } from '../db/prisma.js';
 import { FakeBanService } from './fakeBan.js';
 
 const GUILD = '900000000000000001';
@@ -20,7 +19,7 @@ function fakeMessage(content: string, { admin = true, guildId = GUILD, replyTo =
     guild: { ownerId: '1', members: { ban } },
     member: { permissions: { has: () => admin } },
     mentions: { repliedUser: replyTo ? { id: replyTo } : null },
-    client: { users: { fetch: (id: string) => Promise.resolve({ id, displayName: 'bestie', displayAvatarURL: () => 'https://cdn.example/a.png' }) } },
+    client: { users: { cache: new Map(), fetch: (id: string) => Promise.resolve({ id, displayName: 'bestie', displayAvatarURL: () => 'https://cdn.example/a.png' }) } },
     delete: vi.fn(() => Promise.resolve()),
     channel: { send: vi.fn((m: unknown): Promise<void> => (sent.push(m), Promise.resolve())) },
   };
@@ -28,9 +27,7 @@ function fakeMessage(content: string, { admin = true, guildId = GUILD, replyTo =
 }
 
 const log = pino({ level: 'silent' });
-// No banners (the banner picks are tested against Postgres in fakeBan.db.test.ts).
-const noBanners = { fakeBanBanner: { findMany: () => Promise.resolve([]) } } as unknown as Db;
-const handleFakeBan = (message: Message, guildId: string, _log: unknown, random: () => number = Math.random) => new FakeBanService(noBanners, guildId, log, random).handle(message);
+const handleFakeBan = (message: Message, guildId: string, _log: unknown, random: () => number = Math.random) => new FakeBanService(guildId, log, random).handle(message);
 
 describe('fake .ban', () => {
   it('admins get a real-looking ban panel; nobody is banned', async () => {
@@ -44,6 +41,9 @@ describe('fake .ban', () => {
     expect(json).toContain('fakeban:appeal');
     expect(json).toContain('"type":24');
     expect(json).toContain('More information');
+    // A random GIF on top, straight from its link: nothing uploaded.
+    expect(json).toContain('{"type":12,"items":[{"media":{"url":"https://files.catbox.moe/yau6cf.gif"}}]}');
+    expect((t.sent[0] as { files?: unknown }).files).toBeUndefined();
     expect(t.ban).not.toHaveBeenCalled();
   });
 

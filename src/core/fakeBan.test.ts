@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DURATIONS, FOOTERS, TROLL_REASONS, caseNumber, parseFakeBan, pick, pickSome, rollFakeBan } from './fakeBan.js';
+import { BANNER_GIFS, DURATIONS, FOOTERS, TROLL_REASONS, caseNumber, parseFakeBan, pick, pickSome, rollFakeBan } from './fakeBan.js';
 
 const ID = '500000000000000001';
 
@@ -64,5 +64,13 @@ describe('rollFakeBan', () => {
   it('pickSome never repeats and stops when the list runs out', () => {
     expect(pickSome([1, 2, 3], 5, () => 0)).toEqual([1, 2, 3]);
     expect(pickSome([1, 2, 3], 2, () => 0.99)).toEqual([3, 2]);
+  });
+});
+
+describe('banner GIFs', () => {
+  it('are 10 different direct https GIF links', () => {
+    expect(BANNER_GIFS).toHaveLength(10);
+    expect(new Set(BANNER_GIFS).size).toBe(10);
+    for (const url of BANNER_GIFS) expect(url).toMatch(/^https:\/\/files\.catbox\.moe\/[a-z0-9]{6}\.gif$/);
   });
 });

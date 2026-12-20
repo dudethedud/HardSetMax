@@ -50,10 +50,10 @@ export function moreInfo(roll: FakeBanRoll): object {
 }
 
 /**
- * The ban message. `bannerName` is the file name of a banner GIF sent with it (shown on
- * top, like a real mod bot's banner); without one there's no banner.
+ * The ban message, with the banner GIF at `bannerUrl` on top (like a real mod bot's banner).
+ * Without one there's no banner.
  */
-export function fakeBanPanel(b: FakeBan, { collapsible = true, bannerName = null as string | null } = {}): FakeBanBox {
+export function fakeBanPanel(b: FakeBan, { collapsible = true, bannerUrl = null as string | null } = {}): FakeBanBox {
   const box = panel(BAN_RED, [
     { section: `## ${b.roll.title}\n<@${b.targetId}> is gone. ${b.roll.quip}`, thumbnail: b.avatarUrl },
     { divider: true },
@@ -74,7 +74,7 @@ export function fakeBanPanel(b: FakeBan, { collapsible = true, bannerName = null
   // The dropdown goes under the ban details, before the divider and Appeal button.
   if (collapsible) json.components.splice(3, 0, moreInfo(b.roll) as APIContainerComponent['components'][number]);
   const container: JSONEncodable<APIMessageTopLevelComponent> = { toJSON: () => json };
-  const gallery = { type: 12, items: [{ media: { url: `attachment://${bannerName}` } }] } as APIMessageTopLevelComponent;
-  const banner: JSONEncodable<APIMessageTopLevelComponent> | null = bannerName ? { toJSON: () => gallery } : null;
+  const gallery = { type: 12, items: [{ media: { url: bannerUrl } }] } as APIMessageTopLevelComponent;
+  const banner: JSONEncodable<APIMessageTopLevelComponent> | null = bannerUrl ? { toJSON: () => gallery } : null;
   return { components: banner ? [banner, container] : [container], flags: box.flags };
 }

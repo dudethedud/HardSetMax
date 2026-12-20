@@ -209,3 +209,17 @@ export function rollFakeBan(name: string, reason: string | null, random: () => n
     footer: pick(FOOTERS, random),
   };
 }
+
+/** The banner GIFs (permanent catbox.moe links): one is picked at random for each ban. Shown straight from there, so nothing is uploaded. */
+export const BANNER_GIFS = [
+  'https://files.catbox.moe/yau6cf.gif',
+  'https://files.catbox.moe/fnsx3k.gif',
+  'https://files.catbox.moe/b0vuoe.gif',
+  'https://files.catbox.moe/z6tzhi.gif',
+  'https://files.catbox.moe/qxijh2.gif',
+  'https://files.catbox.moe/5mnrce.gif',
+  'https://files.catbox.moe/2315tp.gif',
+  'https://files.catbox.moe/id54h5.gif',
+  'https://files.catbox.moe/mndh54.gif',
+  'https://files.catbox.moe/o85uri.gif',
+] as const;
