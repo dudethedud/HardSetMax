@@ -210,16 +210,19 @@ export function rollFakeBan(name: string, reason: string | null, random: () => n
   };
 }
 
-/** The banner GIFs (permanent catbox.moe links): one is picked at random for each ban. Shown straight from there, so nothing is uploaded. */
+/**
+ * The banner GIFs (direct yourimageshare.com links; Discord couldn't load them from catbox.moe):
+ * one is picked at random for each ban and shown straight from there, so nothing is uploaded.
+ */
 export const BANNER_GIFS = [
-  'https://files.catbox.moe/yau6cf.gif',
-  'https://files.catbox.moe/fnsx3k.gif',
-  'https://files.catbox.moe/b0vuoe.gif',
-  'https://files.catbox.moe/z6tzhi.gif',
-  'https://files.catbox.moe/qxijh2.gif',
-  'https://files.catbox.moe/5mnrce.gif',
-  'https://files.catbox.moe/2315tp.gif',
-  'https://files.catbox.moe/id54h5.gif',
-  'https://files.catbox.moe/mndh54.gif',
-  'https://files.catbox.moe/o85uri.gif',
+  'https://i.yourimageshare.com/D6uDxocr5O.gif',
+  'https://i.yourimageshare.com/015DDe8DzZ.gif',
+  'https://i.yourimageshare.com/QhXR1o7pfq.gif',
+  'https://i.yourimageshare.com/j2HmdcDynh.gif',
+  'https://i.yourimageshare.com/9ce7kdUh6x.gif',
+  'https://i.yourimageshare.com/nxfGfnLihs.gif',
+  'https://i.yourimageshare.com/W9BxNbgORR.gif',
+  'https://i.yourimageshare.com/ktbk6FupjD.gif',
+  'https://i.yourimageshare.com/jTIikfC9PU.gif',
+  'https://i.yourimageshare.com/pmIRP85dEY.gif',
 ] as const;

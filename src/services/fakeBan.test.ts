@@ -42,7 +42,7 @@ describe('fake .ban', () => {
     expect(json).toContain('"type":24');
     expect(json).toContain('More information');
     // A random GIF on top, straight from its link: nothing uploaded.
-    expect(json).toContain('{"type":12,"items":[{"media":{"url":"https://files.catbox.moe/yau6cf.gif"}}]}');
+    expect(json).toContain('{"type":12,"items":[{"media":{"url":"https://i.yourimageshare.com/D6uDxocr5O.gif"}}]}');
     expect((t.sent[0] as { files?: unknown }).files).toBeUndefined();
     expect(t.ban).not.toHaveBeenCalled();
   });
