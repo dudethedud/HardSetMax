@@ -9,6 +9,7 @@ describe('commands', () => {
       ['donations', 'admin'],
       ['checkins', 'everyone'],
       ['rep', 'admin'],
+      ['fakeban', 'admin'],
     ]);
     const perms = { admin: PermissionFlagsBits.Administrator.toString(), everyone: undefined };
     for (const c of COMMANDS) {
@@ -17,7 +18,8 @@ describe('commands', () => {
     }
     expect((COMMANDS[1]!.data.options ?? []).map((o) => o.name)).toEqual(['setup', 'goal', 'banner', 'tier', 'donor-role', 'add', 'remove', 'list', 'reset']);
     expect((COMMANDS[2]!.data.options ?? []).map((o) => o.name)).toEqual(['on', 'off', 'status']);
-    expect((COMMANDS.at(-1)!.data.options ?? []).map((o) => o.name)).toEqual(['role', 'perks', 'tag-server-add', 'tag-server-remove', 'status', 'test-guide', 'sweep']);
+    expect((COMMANDS[3]!.data.options ?? []).map((o) => o.name)).toEqual(['role', 'perks', 'tag-server-add', 'tag-server-remove', 'status', 'test-guide', 'sweep']);
+    expect((COMMANDS[4]!.data.options ?? []).map((o) => o.name)).toEqual(['banner-add', 'banners', 'banner-clear']);
   });
 
   it('has the menu, unlock-role, post and log-channel commands', () => {
