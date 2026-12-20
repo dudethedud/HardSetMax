@@ -1,6 +1,6 @@
 // The colour menu bot (docs/SPEC.md): starts after taking the gateway-leader lock,
 // so only one copy is ever connected to Discord.
-import { handleFakeBan } from './services/fakeBan.js';
+import { FakeBanService } from './services/fakeBan.js';
 import { mayStillRep } from './core/rep.js';
 import type { Server } from 'node:http';
 import { Events } from 'discord.js';
@@ -69,12 +69,13 @@ const colours = new ColourMenuService(client, env.GUILD_ID, db, log, dms);
 const donations = new DonationService(client, env.GUILD_ID, db, log);
 const checkins = new CheckinService(dms, client, env.GUILD_ID, db, log, env.CHECKIN_DMS === 'on');
 const rep = new RepService(client, env.GUILD_ID, db, log, dms);
+const fakeBan = new FakeBanService(db, env.GUILD_ID, log);
 // Someone Carter sees repping never loses their colour, even if another bot briefly removes the repping role.
 colours.stillReps = (member) => {
   if (!rep.roleId) return false;
   return mayStillRep(rep.repping(member));
 };
-const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep };
+const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep, fakeBan };
 
 // Steps run in order: stop taking Ko-fi donations before the database closes.
 let webhook: Server | null = null;
@@ -119,7 +120,7 @@ client.once(Events.ClientReady, (c) => {
 });
 client.on(Events.MessageCreate, (message) => {
   checkins.noteMessage(message);
-  if (message.content.startsWith('.')) handleFakeBan(message, env.GUILD_ID, log).catch(logErrors('fake ban'));
+  if (message.content.startsWith('.')) fakeBan.handle(message).catch(logErrors('fake ban'));
 });
 client.on(Events.InteractionCreate, (interaction) => {
   handleInteraction(interaction, ctx).catch(logErrors('interaction handler'));

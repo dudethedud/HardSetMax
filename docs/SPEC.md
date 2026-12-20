@@ -56,7 +56,7 @@ All under `/colours`, guild-only, hidden from everyone without Administrator (`d
 The `menu` option autocompletes menu titles (for admins only).
 
 ## 5. Data
-Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); repping's `RepSettings` and `RepMember` (§12). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
+Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); repping's `RepSettings` and `RepMember` (§12); the fake ban's `FakeBanBanner` (§13). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
 
 ## 6. Running
 - Only one copy connects to Discord at a time (`gateway-leader` Postgres advisory lock).
@@ -121,6 +121,8 @@ Carter gives the **repping role** itself, so the roletag bot isn't needed. Rules
 
 ## 13. Fake `.ban` (a prank)
 - Admins (Administrator or the owner) type `.ban @user [reason]`, `.ban <user ID> [reason]`, or reply to someone with `.ban`. Carter deletes the command (if it has Manage Messages) and posts a real-looking, trolly components v2 ban panel: 🔨 *name has been banned*, their avatar, the reason (a made-up one like "skill issue" if none was given), the moderator, "forever (and a day)", "aura lost", a case number, a **More information · Click to expand** dropdown (Discord's Collapsible component) with made-up ban details ("ip address: 127.0.0.1 (logged)"…), and an **Appeal** button that always answers (only to the presser) that the appeal was denied.
+- **Banner:** each ban shows one of the banner GIFs at random on top (like a real mod bot's banner). Admins manage them with `/fakeban banner-add` (attach a GIF/PNG/JPG/WebP, up to 8 MB, at most 10), `/fakeban banners` and `/fakeban banner-clear`. They're stored in Postgres (`FakeBanBanner`), since Discord's attachment links expire; none are in the repo. No banners: no banner.
+- The details use the server's numbered emojis (`first`–`fifth`; `sixth`–`tenth` inside More information). Carter must be in the server that owns them.
 - The Collapsible is still a Discord preview component with no discord.js builder, so it's sent as raw JSON; if Discord refuses it, the ban is sent again without it.
 - **It does nothing:** nobody is banned, no roles change, nobody is DMed, and nothing is stored. Nobody is pinged.
 - Anyone else typing `.ban` sees nothing happen.

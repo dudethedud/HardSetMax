@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import pino from 'pino';
 import type { Message } from 'discord.js';
-import { handleFakeBan } from './fakeBan.js';
+import type { Db } from '../db/prisma.js';
+import { FakeBanService } from './fakeBan.js';
 
 const GUILD = '900000000000000001';
 const ADMIN = '500000000000000001';
@@ -27,6 +28,9 @@ function fakeMessage(content: string, { admin = true, guildId = GUILD, replyTo =
 }
 
 const log = pino({ level: 'silent' });
+// No banners (the banner picks are tested against Postgres in fakeBan.db.test.ts).
+const noBanners = { fakeBanBanner: { findMany: () => Promise.resolve([]) } } as unknown as Db;
+const handleFakeBan = (message: Message, guildId: string, _log: unknown, random: () => number = Math.random) => new FakeBanService(noBanners, guildId, log, random).handle(message);
 
 describe('fake .ban', () => {
   it('admins get a real-looking ban panel; nobody is banned', async () => {

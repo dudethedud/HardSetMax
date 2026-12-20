@@ -139,3 +139,12 @@ model RepMember {
   userId      String   @id
   lastGuideAt DateTime
 }
+
+// Banner GIFs for the fake .ban (SPEC §13): one is picked at random for each ban.
+// Stored here because Discord's attachment links expire. Added with /fakeban banner-add.
+model FakeBanBanner {
+  id        Int      @id @default(autoincrement())
+  name      String
+  data      Bytes
+  createdAt DateTime @default(now())
+}
