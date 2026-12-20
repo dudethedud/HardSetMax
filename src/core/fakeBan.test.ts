@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TROLL_REASONS, caseNumber, parseFakeBan, pick } from './fakeBan.js';
+import { DURATIONS, FOOTERS, TROLL_REASONS, caseNumber, parseFakeBan, pick, pickSome, rollFakeBan } from './fakeBan.js';
 
 const ID = '500000000000000001';
 
@@ -33,5 +33,36 @@ describe('picks', () => {
     expect(pick(TROLL_REASONS, () => 0.9999999)).toBe(TROLL_REASONS[TROLL_REASONS.length - 1]);
     expect(caseNumber(() => 0)).toBe(1000);
     expect(caseNumber(() => 0.9999999)).toBe(9999);
+  });
+});
+
+describe('rollFakeBan', () => {
+  it('fills every line from the pools, with 5 different info lines', () => {
+    for (let i = 0; i < 200; i++) {
+      const r = rollFakeBan('bestie', null);
+      expect(r.title).toContain('bestie');
+      expect(TROLL_REASONS).toContain(r.reason);
+      expect(DURATIONS).toContain(r.duration);
+      expect(FOOTERS).toContain(r.footer);
+      expect(new Set(r.info).size).toBe(5);
+      expect(r.auraLost).toBeGreaterThanOrEqual(1000);
+      expect(r.auraLost).toBeLessThan(100000);
+    }
+  });
+
+  it("keeps the admin's reason, and names with $ in them", () => {
+    const r = rollFakeBan('$& $1', 'too silly', () => 0);
+    expect(r.reason).toBe('too silly');
+    expect(r.title).toBe('🔨 $& $1 has been banned');
+  });
+
+  it('really varies between bans', () => {
+    const titles = new Set(Array.from({ length: 300 }, () => JSON.stringify(rollFakeBan('x', null))));
+    expect(titles.size).toBeGreaterThan(290);
+  });
+
+  it('pickSome never repeats and stops when the list runs out', () => {
+    expect(pickSome([1, 2, 3], 5, () => 0)).toEqual([1, 2, 3]);
+    expect(pickSome([1, 2, 3], 2, () => 0.99)).toEqual([3, 2]);
   });
 });
