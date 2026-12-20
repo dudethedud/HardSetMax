@@ -139,12 +139,3 @@ model RepMember {
   userId      String   @id
   lastGuideAt DateTime
 }
-
-// No longer used: the fake .ban's banners are now fixed links in code (SPEC §13).
-// Kept because dropping a table needs a written plan the owner approved.
-model FakeBanBanner {
-  id        Int      @id @default(autoincrement())
-  name      String
-  data      Bytes
-  createdAt DateTime @default(now())
-}
