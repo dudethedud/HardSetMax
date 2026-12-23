@@ -5,8 +5,6 @@ import { ACCESS_DENIED, checkAccess, type AccessLevel, type AccessResult } from 
 import { MENU_SELECT_PREFIX } from '../services/colourMenus.js';
 import { DONATE_BUTTON_ID } from '../services/donations.js';
 import { CHECKIN_STOP_ID } from '../services/dm.js';
-import { APPEAL_REPLIES, pick } from '../core/fakeBan.js';
-import { FAKE_BAN_APPEAL_ID } from './fakeBanUi.js';
 import { OPTED_OUT_TEXT } from './commands/checkins.js';
 import { COMMANDS_BY_NAME } from './commands/index.js';
 import type { AppContext } from './commands/types.js';
@@ -67,11 +65,6 @@ async function handleAutocomplete(interaction: AutocompleteInteraction, ctx: App
 /** The donation panel's Donate button (the member's code and the Ko-fi link, privately), and "Stop these DMs" in check-in DMs. */
 async function handleButton(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
   if (interaction.customId === CHECKIN_STOP_ID) return handleCheckinStop(interaction, ctx);
-  // The fake ban's Appeal button: always denied, only the presser sees it.
-  if (interaction.customId === FAKE_BAN_APPEAL_ID) {
-    await interaction.reply({ content: pick(APPEAL_REPLIES), flags: MessageFlags.Ephemeral });
-    return;
-  }
   if (interaction.customId !== DONATE_BUTTON_ID || !interaction.inCachedGuild() || interaction.guildId !== ctx.env.GUILD_ID) {
     await interaction.reply({ content: 'This button no longer works.', flags: MessageFlags.Ephemeral });
     return;

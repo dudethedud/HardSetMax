@@ -9,6 +9,8 @@ describe('commands', () => {
       ['donations', 'admin'],
       ['checkins', 'everyone'],
       ['rep', 'admin'],
+      ['staffcolour', 'everyone'],
+      ['staffroles', 'admin'],
     ]);
     const perms = { admin: PermissionFlagsBits.Administrator.toString(), everyone: undefined };
     for (const c of COMMANDS) {

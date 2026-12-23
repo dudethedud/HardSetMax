@@ -60,7 +60,7 @@ The free server has 512 MB. There's no build on the server any more; the bot its
 | `P1011: Error opening a TLS connection` or `TLS certificate isn't trusted` | `DATABASE_CA_CERT` is missing or points to the wrong file. Re-download the certificate from Supabase. |
 | `P1001: Can't reach database server` | Wrong host in `DATABASE_URL`, or the Supabase project is paused (open it in Supabase and click Restore). |
 | `Discord refused the intents` | Turn on **Server Members Intent** and **Presence Intent** in the Developer Portal (Bot page). |
-| `Message Content intent is off` / `.ban` does nothing | Turn on **Message Content Intent** in the Developer Portal (Bot page) and restart Carter. Only admins can use `.ban`, and Carter needs Manage Messages to delete the command. |
+| `/staffcolour` says Discord refused it | Carter needs **Manage Roles**, and its role must be **above the staff role** (Server Settings → Roles). Gradients need the server's enhanced role colours and icons need boost level 2; without them Carter uses one colour / no icon. |
 | `colour removals paused: too many reppers lost their rep role at once` (and ⚠️ in the log channel) | Usually the tag/status bot glitched. Nothing to do: removals resume 15 minutes after the last one and the hourly check catches up. If it keeps happening, check that bot. |
 | `Discord rate-limited DMs: all DMs paused for an hour` | DMs resume by themselves after an hour. Colours still come off meanwhile; the log says the DM was skipped. |
 | `check-ins: no upcoming scheduled event, so no DMs today` | Normal: create a scheduled event (Server name → Create Event) and the next daily run uses it. |

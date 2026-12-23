@@ -139,3 +139,18 @@ model RepMember {
   userId      String   @id
   lastGuideAt DateTime
 }
+
+// Staff colour roles (SPEC §13): which role counts as staff (set with /staffroles).
+model StaffRoleSettings {
+  guildId     String  @id
+  staffRoleId String?
+}
+
+// One personal role per staff member, made with /staffcolour and placed right below
+// the staff role. Deleted when they lose the staff role (after a 10-minute grace) or
+// leave. Only the link is stored: the role itself lives in Discord.
+model StaffColourRole {
+  userId    String   @id
+  roleId    String   @unique
+  createdAt DateTime @default(now())
+}
