@@ -13,7 +13,7 @@ Other bots already give reppers a role. This bot never looks at tags or statuses
   - the colour roles, listed as role mentions (shown in their colours; nobody is pinged)
   - "╰ Max Selection: **1**"
   - a **Make a selection** dropdown with one option per colour and **Remove colour**.
-- Colours are **existing roles**. The bot never creates, renames or recolours roles.
+- Colours are **existing roles**. The bot never creates, renames or recolours them (the only roles it makes are staff colour roles, §13).
 - A role can be in only one menu. A menu holds at most 24 colours (a dropdown holds 25 options, one is Remove colour).
 - Refused as colours: @everyone, bot-managed roles, roles above the bot's highest role, roles with moderator/admin permissions (a menu would hand them to anyone), and unlock roles.
 - Menus have a position (order in the channel). Banners are stored in the database (Discord's attachment links expire); PNG, JPG, GIF or WebP up to 8 MB, downloaded only from Discord's CDN and checked by their first bytes.
@@ -56,7 +56,7 @@ All under `/colours`, guild-only, hidden from everyone without Administrator (`d
 The `menu` option autocompletes menu titles (for admins only).
 
 ## 5. Data
-Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); repping's `RepSettings` and `RepMember` (§12). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
+Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); repping's `RepSettings` and `RepMember` (§12); staff colour roles' `StaffRoleSettings` and `StaffColourRole` (§13, only which role is whose). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
 
 ## 6. Running
 - Only one copy connects to Discord at a time (`gateway-leader` Postgres advisory lock).
@@ -119,12 +119,11 @@ Carter gives the **repping role** itself, so the roletag bot isn't needed. Rules
 - **Admin** (`/rep`, Administrator): `role`, `perks`, `tag-server-add`, `tag-server-remove`, `status` (counts of the role, tag-wearers and status-reppers), `test-guide` (shows the guide privately), `sweep`.
 - **Needs** the **Presence Intent** (privileged) in the Developer Portal, and **Manage Roles** with the bot's role above the repping role. Statuses are read, never stored.
 
-## 13. Fake `.ban` (a prank)
-- Admins (Administrator or the owner) type `.ban @user [reason]`, `.ban <user ID> [reason]`, or reply to someone with `.ban`. Carter deletes the command (if it has Manage Messages) and posts a real-looking, trolly components v2 ban panel: 🔨 *name has been banned*, their avatar, the reason (a made-up one like "skill issue" if none was given), the moderator, "forever (and a day)", "aura lost", a case number, a **More information · Click to expand** dropdown (Discord's Collapsible component) with made-up ban details ("ip address: 127.0.0.1 (logged)"…), and an **Appeal** button that always answers (only to the presser) that the appeal was denied.
-- **Banner:** each ban shows one of 10 GIFs at random on top (like a real mod bot's banner). They're fixed direct `i.yourimageshare.com` links (Discord couldn't load them from catbox.moe) in `core/fakeBan.ts` (`BANNER_GIFS`), shown straight from there, so Carter never downloads or uploads them and the ban posts right away.
-- The details use the server's numbered emojis (`first`–`fifth`; `sixth`–`tenth` inside More information). Carter must be in the server that owns them.
-- The Collapsible is still a Discord preview component with no discord.js builder, so it's sent as raw JSON; if Discord refuses it, the ban is sent again without it.
-- **Everything is random** per ban (`core/fakeBan.ts` pools, full of ragebait emojis 🫵😹🥀🤡): the title, the line under it, the reason (when the admin gives none), the duration, the aura lost, the case number, 5 different "More information" lines, the footer, and the Appeal reply. Just playful roasts: nothing about real traits, identities or slurs.
-- **It does nothing:** nobody is banned, no roles change, nobody is DMed, and nothing is stored. Nobody is pinged.
-- Anyone else typing `.ban` sees nothing happen.
-- It needs the **Message Content intent** (privileged). Carter asks Discord at start whether it's switched on and only requests it then, so with it off Carter still logs in and `.ban` just does nothing (a warning is logged). Message text is only read to spot `.ban` and never stored.
+## 13. Staff colour roles
+- **Setup (admins):** `/staffroles staff-role role:@Staff` picks the staff role. It must be below Carter's top role, so Carter can put roles right below it. `/staffroles list` shows who has one; `/staffroles sweep` checks everyone now.
+- **`/staffcolour set` (members with the staff role):** `name`, `colour` (hex, like `#ff77aa`), optional `colour2` for a two-colour gradient, and an optional icon: `emoji` (one standard emoji, or a server emoji, whose still image is used) **or** `image` (PNG, JPG or WebP, 256 KB max; role icons can't move). The command is visible to everyone (admins can limit it in Server Settings → Integrations), but only staff can use it.
+  - The first time, Carter **creates** their role with **no permissions** (not hoisted, not mentionable), places it **right below the staff role** and gives it to them. Using it again **edits the same role** (one per person), at most once every 30 seconds. Leaving out the icon keeps the current one.
+  - Gradients need the server's enhanced role colours, and icons need boost level 2. Without them Carter uses the first colour / no icon and says so.
+- **`/staffcolour remove`:** deletes their own role.
+- **Cleanup:** when someone loses the staff role, their role is **deleted 10 minutes later** (a quick re-role doesn't cost it); when they leave, at once. More than 10 such deletions within 5 minutes trips the mass-removal brake (paused 15 minutes, logged once). If something else takes their own role off them while they're staff, Carter puts it back. A personal role deleted by hand is forgotten. Startup and the hourly sweep catch anything missed. Every role made, changed or deleted is posted to the log channel.
+- **Stored:** only which role belongs to whom (`StaffColourRole`) and the staff role (`StaffRoleSettings`). The roles themselves live in Discord.

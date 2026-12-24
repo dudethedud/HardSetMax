@@ -1,13 +1,13 @@
 // The colour menu bot (docs/SPEC.md): starts after taking the gateway-leader lock,
 // so only one copy is ever connected to Discord.
-import { FakeBanService } from './services/fakeBan.js';
+import { StaffRoleService } from './services/staffRoles.js';
 import { mayStillRep } from './core/rep.js';
 import type { Server } from 'node:http';
 import { Events } from 'discord.js';
 import { loadEnv } from './config/env.js';
 import { explainDbError, pgConfig } from './db/connection.js';
 import { createDb } from './db/prisma.js';
-import { createClient, addMessageContentIfAllowed } from './discord/client.js';
+import { createClient } from './discord/client.js';
 import type { AppContext } from './discord/commands/types.js';
 import { handleInteraction } from './discord/interactions.js';
 import { registerCommands } from './discord/registerCommands.js';
@@ -69,13 +69,13 @@ const colours = new ColourMenuService(client, env.GUILD_ID, db, log, dms);
 const donations = new DonationService(client, env.GUILD_ID, db, log);
 const checkins = new CheckinService(dms, client, env.GUILD_ID, db, log, env.CHECKIN_DMS === 'on');
 const rep = new RepService(client, env.GUILD_ID, db, log, dms);
-const fakeBan = new FakeBanService(env.GUILD_ID, log);
 // Someone Carter sees repping never loses their colour, even if another bot briefly removes the repping role.
 colours.stillReps = (member) => {
   if (!rep.roleId) return false;
   return mayStillRep(rep.repping(member));
 };
-const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep };
+const staffRoles = new StaffRoleService(client, env.GUILD_ID, db, log);
+const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep, staffRoles };
 
 // Steps run in order: stop taking Ko-fi donations before the database closes.
 let webhook: Server | null = null;
@@ -99,6 +99,7 @@ const sweep = () => {
   const guild = client.guilds.cache.get(env.GUILD_ID);
   // Rep first (it may give or take repping roles), then colours.
   if (guild) void rep.sweep(guild).then(() => colours.sweep(guild)).catch(logErrors('rep/colour sweep'));
+  if (guild) void staffRoles.sweep(guild).catch(logErrors('staff role sweep'));
 };
 
 client.once(Events.ClientReady, (c) => {
@@ -118,10 +119,7 @@ client.once(Events.ClientReady, (c) => {
     setInterval(checkinTick, CHECKIN_TICK_MS).unref();
   }
 });
-client.on(Events.MessageCreate, (message) => {
-  checkins.noteMessage(message);
-  if (message.content.startsWith('.')) fakeBan.handle(message).catch(logErrors('fake ban'));
-});
+client.on(Events.MessageCreate, (message) => checkins.noteMessage(message));
 client.on(Events.InteractionCreate, (interaction) => {
   handleInteraction(interaction, ctx).catch(logErrors('interaction handler'));
 });
@@ -148,12 +146,20 @@ client.on(Events.UserUpdate, (before, after) => {
 client.on(Events.GuildMemberUpdate, (_before, after) => {
   rep.check(after).catch(logErrors('rep check'));
   colours.onMemberUpdate(after).catch(logErrors('colour check'));
+  staffRoles.check(after).catch(logErrors('staff role check'));
+});
+client.on(Events.GuildMemberRemove, (member) => {
+  staffRoles.onMemberLeave(member.guild, member.id).catch(logErrors('staff role cleanup'));
+});
+client.on(Events.GuildRoleDelete, (role) => {
+  staffRoles.onRoleDelete(role).catch(logErrors('staff role cleanup'));
 });
 client.on(Events.Error, (err) => log.error({ err }, 'discord client error'));
 
 try {
   await colours.load();
   await rep.load();
+  await staffRoles.load();
   // Ko-fi donations: only when a token is set, on the host's port.
   const port = env.WEBHOOK_PORT ?? env.SERVER_PORT;
   if (env.KOFI_VERIFICATION_TOKEN && port) {
@@ -163,11 +169,6 @@ try {
     log.warn('KOFI_VERIFICATION_TOKEN is set but there is no port (WEBHOOK_PORT or SERVER_PORT): Ko-fi donations are off');
   }
   await registerCommands(env, log);
-  const canReadMessages = await addMessageContentIfAllowed(client, env.DISCORD_TOKEN).catch((err: unknown) => {
-    log.warn({ err }, 'could not check the Message Content intent');
-    return false;
-  });
-  if (!canReadMessages) log.warn('Message Content intent is off (Developer Portal → Bot): the fake .ban won\'t work');
   await client.login(env.DISCORD_TOKEN);
 } catch (err) {
   const msg = err instanceof Error ? err.message : String(err);

@@ -18,6 +18,7 @@ import type { ColourMenuService } from '../../services/colourMenus.js';
 import type { DonationService } from '../../services/donations.js';
 import type { RepService } from '../../services/rep.js';
 import type { CheckinService } from '../../services/checkins.js';
+import type { StaffRoleService } from '../../services/staffRoles.js';
 
 export interface AppContext {
   env: Env;
@@ -28,6 +29,7 @@ export interface AppContext {
   donations: DonationService;
   checkins: CheckinService;
   rep: RepService;
+  staffRoles: StaffRoleService;
 }
 
 export type Autocomplete = (interaction: AutocompleteInteraction<'cached'>, ctx: AppContext) => Promise<ApplicationCommandOptionChoiceData[]>;
