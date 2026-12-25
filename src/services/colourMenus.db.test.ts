@@ -14,6 +14,8 @@ const STATUS = '900000000000000011';
 const ROSE = '900000000000000020';
 const GOLD = '900000000000000021';
 const MOCHA = '900000000000000022';
+const CANDY = '900000000000000023';
+const HOLLY = '900000000000000024';
 const MOD = '900000000000000030';
 const HIGH = '900000000000000031';
 const LOG = '900000000000000040';
@@ -48,6 +50,8 @@ describe.skipIf(!url)('colour menus', () => {
       rose: role(ROSE, 'Rose ⸝⸝', 10),
       gold: role(GOLD, 'Gold ⸝⸝', 10),
       mocha: role(MOCHA, 'Mocha ⸝⸝', 10),
+      candy: role(CANDY, 'Candy Cane', 10),
+      holly: role(HOLLY, 'Holly Green', 10),
       mod: role(MOD, 'Mod colour', 10, PermissionFlagsBits.KickMembers),
       high: role(HIGH, 'Above bot', 60),
     };
@@ -109,7 +113,9 @@ describe.skipIf(!url)('colour menus', () => {
   async function withMenus(t: ReturnType<typeof setup>) {
     await t.service.createMenu('Pinks/Magentas', '🫐', null);
     await t.service.createMenu('Golds/Browns', null, null);
-    const [pinks, golds] = await t.service.menus();
+    const all = await t.service.menus();
+    const pinks = all.find((x) => x.title === 'Pinks/Magentas');
+    const golds = all.find((x) => x.title === 'Golds/Browns');
     await t.service.addColour(pinks!.id, t.roles.rose);
     await t.service.addColour(golds!.id, t.roles.gold);
     await t.service.addColour(golds!.id, t.roles.mocha);
@@ -149,6 +155,51 @@ describe.skipIf(!url)('colour menus', () => {
     expect(await t.service.pick(repper, m.pinks, GOLD)).toMatch(/isn’t available/);
     expect(await t.service.pick(repper, m.golds, 'none')).toMatch(/removed/);
     expect([...repper.roles.cache.keys()]).toEqual(['member', TAG]);
+  });
+
+  it('free menus: anyone picks one colour from them, worn alongside a repper colour, and never taken off', async () => {
+    const t = setup();
+    // Works even before any unlock role is set up.
+    await t.service.createMenu('Christmas Colours', '🎄', null, true);
+    const [xmas] = await t.service.menus();
+    await t.service.addColour(xmas!.id, t.roles.candy);
+    await t.service.addColour(xmas!.id, t.roles.holly);
+    const stranger = t.member(USER, ['member']);
+    expect(await t.service.pick(stranger, xmas!.id, CANDY)).toMatch(/You're now/);
+    expect(await t.service.pick(stranger, xmas!.id, HOLLY)).toMatch(/You're now/);
+    expect([...stranger.roles.cache.keys()]).toEqual(['member', HOLLY]); // one at a time
+
+    const m = await withMenus(t);
+    // A repper wears one repper colour and one Christmas colour; each only swaps within its own slot.
+    const repper = t.member('100000000000000002', ['member', TAG]);
+    await t.service.pick(repper, m.pinks, ROSE);
+    expect(await t.service.pick(repper, xmas!.id, CANDY)).toMatch(/You're now/);
+    expect([...repper.roles.cache.keys()]).toEqual(['member', TAG, ROSE, CANDY]);
+    await t.service.pick(repper, m.golds, GOLD);
+    expect([...repper.roles.cache.keys()]).toEqual(['member', TAG, CANDY, GOLD]);
+    await t.service.pick(repper, xmas!.id, HOLLY);
+    expect([...repper.roles.cache.keys()]).toEqual(['member', TAG, GOLD, HOLLY]);
+    await t.service.pick(repper, xmas!.id, 'none');
+    expect([...repper.roles.cache.keys()]).toEqual(['member', TAG, GOLD]);
+    await t.service.pick(repper, xmas!.id, CANDY);
+    // Non-reppers still can't pick from the other menus.
+    expect(await t.service.pick(stranger, m.pinks, ROSE)).toBe(REP_MESSAGE);
+
+    // Christmas colours stay: on member updates, when a repper stops repping, and in the sweep.
+    expect(await t.service.onMemberUpdate(stranger)).toBe(0);
+    // A repper who stops repping loses the repper colour but keeps the Christmas one.
+    repper.roles.cache.delete(TAG);
+    expect(await t.service.onMemberUpdate(repper)).toBe(1);
+    expect([...repper.roles.cache.keys()]).toEqual(['member', CANDY]);
+    expect(t.dms).toHaveLength(1);
+
+    // The menu says it's free.
+    expect(JSON.stringify(t.service.render((await t.service.menus()).find((x) => x.id === xmas!.id)!, t.guild))).toContain('Free for everyone');
+
+    // Made reppers-only again: non-reppers lose its colours at the next check.
+    expect(await t.service.editMenu(xmas!.id, { free: false })).toMatch(/needs an unlock role again/);
+    expect(await t.service.check(stranger)).toBe(1);
+    expect([...stranger.roles.cache.keys()]).toEqual(['member']);
   });
 
   it('losing the last unlock role takes the colour off (and logs it); keeping one does not', async () => {
@@ -223,7 +274,7 @@ describe.skipIf(!url)('colour menus', () => {
     const [menu] = await t.service.menus();
     await t.service.addColour(menu!.id, t.roles.rose);
     const [summary] = await t.service.summaries();
-    expect(summary).toEqual({ id: menu!.id, title: 'Pinks', emoji: '🍓', position: 0, channelId: null, messageId: null, colours: [{ roleId: ROSE }] });
+    expect(summary).toEqual({ id: menu!.id, title: 'Pinks', emoji: '🍓', position: 0, free: false, channelId: null, messageId: null, colours: [{ roleId: ROSE }] });
     expect(summary).not.toHaveProperty('banner');
   });
 

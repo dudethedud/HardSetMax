@@ -35,7 +35,7 @@ export const MENU_SELECT_PREFIX = 'colours:menu:';
 export const REP_MESSAGE = '🎨 Colours are for server reppers! Wear the server tag or put **.gg/femboii** in your status, then pick again.';
 
 export type MenuWithColours = ColourMenu & { colours: MenuColour[] };
-export type MenuSummary = Pick<ColourMenu, 'id' | 'title' | 'emoji' | 'position' | 'channelId' | 'messageId'> & { colours: { roleId: string }[] };
+export type MenuSummary = Pick<ColourMenu, 'id' | 'title' | 'emoji' | 'position' | 'free' | 'channelId' | 'messageId'> & { colours: { roleId: string }[] };
 export interface Banner {
   name: string;
   data: Buffer;
@@ -44,6 +44,8 @@ export interface Banner {
 export class ColourMenuService {
   #unlock = new Set<string>();
   #colourRoles = new Set<string>();
+  /** Colours in menus that need an unlock role: only these come off when someone stops repping. */
+  #lockedColours = new Set<string>();
   /** Waits between removal DMs in a sweep, so Discord doesn't see a burst of DMs as spam. Replaceable in tests. */
   pause: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   /** Mass-removal brake: many reppers losing their colour at once looks like another bot glitching. */
@@ -71,9 +73,10 @@ export class ColourMenuService {
 
   /** Reloads the role lists used on every member update. */
   async load(): Promise<void> {
-    const [unlock, colours] = await Promise.all([this.db.unlockRole.findMany(), this.db.menuColour.findMany()]);
+    const [unlock, colours] = await Promise.all([this.db.unlockRole.findMany(), this.db.menuColour.findMany({ include: { menu: { select: { free: true } } } })]);
     this.#unlock = new Set(unlock.map((u) => u.roleId));
     this.#colourRoles = new Set(colours.map((c) => c.roleId));
+    this.#lockedColours = new Set(colours.filter((c) => !c.menu.free).map((c) => c.roleId));
   }
 
   get unlockRoleIds(): ReadonlySet<string> {
@@ -91,21 +94,21 @@ export class ColourMenuService {
   summaries(): Promise<MenuSummary[]> {
     return this.db.colourMenu.findMany({
       orderBy: [{ position: 'asc' }, { id: 'asc' }],
-      select: { id: true, title: true, emoji: true, position: true, channelId: true, messageId: true, colours: { select: { roleId: true }, orderBy: { position: 'asc' } } },
+      select: { id: true, title: true, emoji: true, position: true, free: true, channelId: true, messageId: true, colours: { select: { roleId: true }, orderBy: { position: 'asc' } } },
     });
   }
 
   // ---- Admin: menus ----
 
-  async createMenu(title: string, emoji: string | null, banner: Banner | null): Promise<string> {
+  async createMenu(title: string, emoji: string | null, banner: Banner | null, free = false): Promise<string> {
     const last = await this.db.colourMenu.findFirst({ orderBy: { position: 'desc' } });
     const menu = await this.db.colourMenu.create({
-      data: { title, emoji, banner: banner ? new Uint8Array(banner.data) : null, bannerName: banner?.name ?? null, position: (last?.position ?? -1) + 1 },
+      data: { title, emoji, free, banner: banner ? new Uint8Array(banner.data) : null, bannerName: banner?.name ?? null, position: (last?.position ?? -1) + 1 },
     });
-    return `✅ Made the menu **${menu.title}**. Add colours with \`/colours menu add-role\`, then \`/colours post\`.`;
+    return `✅ Made the ${free ? '**free** ' : ''}menu **${menu.title}**${free ? ' (anyone can pick from it)' : ''}. Add colours with \`/colours menu add-role\`, then \`/colours post\`.`;
   }
 
-  async editMenu(id: number, change: { title?: string; emoji?: string | null; banner?: Banner | null; position?: number }): Promise<string> {
+  async editMenu(id: number, change: { title?: string; emoji?: string | null; banner?: Banner | null; position?: number; free?: boolean }): Promise<string> {
     const menu = await this.db.colourMenu.findUnique({ where: { id } });
     if (!menu) return '❌ That menu no longer exists.';
     await this.db.colourMenu.update({
@@ -114,11 +117,14 @@ export class ColourMenuService {
         ...(change.title !== undefined ? { title: change.title } : {}),
         ...(change.emoji !== undefined ? { emoji: change.emoji } : {}),
         ...(change.position !== undefined ? { position: change.position } : {}),
+        ...(change.free !== undefined ? { free: change.free } : {}),
         ...(change.banner !== undefined ? { banner: change.banner ? new Uint8Array(change.banner.data) : null, bannerName: change.banner?.name ?? null } : {}),
       },
     });
+    if (change.free !== undefined) await this.load();
     const note = await this.refresh(id);
-    return `✅ Updated **${change.title ?? menu.title}**.${note}${change.position !== undefined ? ' Run `/colours post fresh:true` to post the menus in the new order.' : ''}`;
+    const freeNote = change.free === undefined ? '' : change.free ? ' It’s now **free**: anyone can pick from it.' : ' It now needs an unlock role again; non-reppers wearing its colours lose them at the next check.';
+    return `✅ Updated **${change.title ?? menu.title}**.${freeNote}${note}${change.position !== undefined ? ' Run `/colours post fresh:true` to post the menus in the new order.' : ''}`;
   }
 
   async deleteMenu(id: number): Promise<string> {
@@ -195,7 +201,7 @@ export class ColourMenuService {
     const box = new ContainerBuilder()
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${menu.emoji ? `${menu.emoji} ` : ''}__${menu.title}__`))
       .addSeparatorComponents(new SeparatorBuilder())
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent([...roles.map((r) => r.toString()), '╰ Max Selection: **1**'].join('\n')))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent([...roles.map((r) => r.toString()), '╰ Max Selection: **1**', ...(menu.free ? ['╰ Free for everyone ♡'] : [])].join('\n')))
       .addSeparatorComponents(new SeparatorBuilder())
       .addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select));
     const banner = menu.banner && menu.bannerName ? new AttachmentBuilder(Buffer.from(menu.banner), { name: menu.bannerName }) : null;
@@ -257,16 +263,23 @@ export class ColourMenuService {
 
   /** A member picked from a menu's dropdown. Returns the private reply. */
   async pick(member: GuildMember, menuId: number, value: string): Promise<string> {
-    if (this.#unlock.size === 0) return '🎨 Colours aren’t set up yet. Ask an admin.';
     const roleIds = [...member.roles.cache.keys()];
-    if (!isRepper(new Set(roleIds), this.#unlock)) return REP_MESSAGE;
+    // Free menus are for everyone; the rest need an unlock role.
+    const menu = await this.db.colourMenu.findUnique({ where: { id: menuId }, select: { free: true, colours: { select: { roleId: true } } } });
+    if (!menu?.free) {
+      if (this.#unlock.size === 0) return '🎨 Colours aren’t set up yet. Ask an admin.';
+      if (!isRepper(new Set(roleIds), this.#unlock)) return REP_MESSAGE;
+    }
     let picked: Role | null = null;
     if (value !== NO_COLOUR) {
       const colour = await this.db.menuColour.findUnique({ where: { roleId: value } });
       picked = member.guild.roles.cache.get(value) ?? null;
       if (colour?.menuId !== menuId || !picked) return '❌ That colour isn’t available any more. Pick another.';
     }
-    const next = rolesAfterPick(roleIds, this.#colourRoles, picked?.id ?? null);
+    // One colour per slot: a free menu is its own slot (one Christmas colour, worn alongside
+    // a repper colour); the menus that need an unlock role share one slot between them.
+    const slot = menu?.free ? new Set(menu.colours.map((c) => c.roleId)) : this.#lockedColours;
+    const next = rolesAfterPick(roleIds, slot, picked?.id ?? null);
     if (picked && member.roles.cache.has(picked.id) && next.length === roleIds.length) return `🎨 You're already wearing ${picked.toString()}.`;
     try {
       await member.roles.set(next, picked ? `Colour menu: ${picked.name}` : 'Colour menu: removed colour');
@@ -285,7 +298,7 @@ export class ColourMenuService {
    */
   async onMemberUpdate(member: GuildMember): Promise<number> {
     if (member.guild.id !== this.guildId || member.user.bot) return 0;
-    if (!coloursToStrip(new Set(member.roles.cache.keys()), this.#unlock, this.#colourRoles).length) return 0;
+    if (!coloursToStrip(new Set(member.roles.cache.keys()), this.#unlock, this.#lockedColours).length) return 0;
     if (this.#keepsRepping(member)) return 0;
     const brake = brakeOnLoss(this.#brake, this.now());
     this.#brake = brake.state;
@@ -314,7 +327,7 @@ export class ColourMenuService {
 
   async check(member: GuildMember): Promise<number> {
     if (member.guild.id !== this.guildId || member.user.bot) return 0;
-    const strip = coloursToStrip(new Set(member.roles.cache.keys()), this.#unlock, this.#colourRoles);
+    const strip = coloursToStrip(new Set(member.roles.cache.keys()), this.#unlock, this.#lockedColours);
     if (!strip.length || this.#keepsRepping(member)) return 0;
     try {
       await member.roles.remove(strip, 'Colour menu: no longer reps the server');
@@ -355,7 +368,7 @@ export class ColourMenuService {
 
   /** Startup and hourly: checks every member, in case Discord missed a role change. Returns how many were fixed. */
   async sweep(guild: Guild, opts: { force?: boolean } = {}): Promise<number> {
-    if (this.#unlock.size === 0 || this.#colourRoles.size === 0) return 0;
+    if (this.#unlock.size === 0 || this.#lockedColours.size === 0) return 0;
     if (!opts.force && isBraked(this.#brake, this.now())) {
       this.log.info('colour sweep skipped: the mass-removal brake is on');
       return 0;

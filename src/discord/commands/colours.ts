@@ -22,7 +22,8 @@ export const coloursCommand = defineCommand({
               .setDescription('Make a menu (e.g. Pinks/Magentas)')
               .addStringOption((o) => o.setName('title').setDescription('Heading, e.g. Pinks/Magentas').setRequired(true).setMaxLength(60))
               .addStringOption((o) => o.setName('emoji').setDescription('Shown before the heading').setMaxLength(60))
-              .addAttachmentOption((o) => o.setName('banner').setDescription('Image above the menu (PNG, JPG, GIF or WebP, up to 8 MB)')),
+              .addAttachmentOption((o) => o.setName('banner').setDescription('Image above the menu (PNG, JPG, GIF or WebP, up to 8 MB)'))
+              .addBooleanOption((o) => o.setName('free').setDescription('Anyone can pick from it, no repping needed (e.g. Christmas colours)')),
           )
           .addSubcommand((s) =>
             s
@@ -33,7 +34,8 @@ export const coloursCommand = defineCommand({
               .addStringOption((o) => o.setName('emoji').setDescription('New emoji ("none" to remove)').setMaxLength(60))
               .addAttachmentOption((o) => o.setName('banner').setDescription('New banner image'))
               .addBooleanOption((o) => o.setName('remove-banner').setDescription('Take the banner off'))
-              .addIntegerOption((o) => o.setName('position').setDescription('Order in the channel (0 = first)').setMinValue(0).setMaxValue(100)),
+              .addIntegerOption((o) => o.setName('position').setDescription('Order in the channel (0 = first)').setMinValue(0).setMaxValue(100))
+              .addBooleanOption((o) => o.setName('free').setDescription('Anyone can pick from it (true), or only reppers (false)')),
           )
           .addSubcommand((s) => s.setName('delete').setDescription('Delete a menu and its message').addIntegerOption(menuOption))
           .addSubcommand((s) =>
@@ -107,7 +109,7 @@ export const coloursCommand = defineCommand({
       if (sub === 'create') {
         const b = await banner();
         if (typeof b === 'string') return void (await reply(b));
-        return void (await reply(await ctx.colours.createMenu(interaction.options.getString('title', true).trim(), interaction.options.getString('emoji')?.trim() || null, b)));
+        return void (await reply(await ctx.colours.createMenu(interaction.options.getString('title', true).trim(), interaction.options.getString('emoji')?.trim() || null, b, interaction.options.getBoolean('free') ?? false)));
       }
       if (sub === 'edit') {
         const b = await banner();
@@ -115,12 +117,14 @@ export const coloursCommand = defineCommand({
         const emoji = interaction.options.getString('emoji')?.trim();
         const title = interaction.options.getString('title')?.trim();
         const position = interaction.options.getInteger('position');
+        const free = interaction.options.getBoolean('free');
         return void (await reply(
           await ctx.colours.editMenu(interaction.options.getInteger('menu', true), {
             ...(title ? { title } : {}),
             ...(emoji ? { emoji: emoji.toLowerCase() === 'none' ? null : emoji } : {}),
             ...(b ? { banner: b } : interaction.options.getBoolean('remove-banner') ? { banner: null } : {}),
             ...(position !== null ? { position } : {}),
+            ...(free !== null ? { free } : {}),
           }),
         ));
       }
@@ -130,7 +134,7 @@ export const coloursCommand = defineCommand({
       const menus = await ctx.colours.summaries();
       return void (await reply(
         menus.length
-          ? menus.map((m) => `**${m.emoji ?? ''} ${m.title}** (menu #${m.id}, position ${m.position})${m.messageId ? ` (posted in <#${m.channelId}>)` : ' (not posted)'}\n${m.colours.map((c) => `<@&${c.roleId}>`).join(' ') || 'no colours yet'}`).join('\n\n').slice(0, 1900)
+          ? menus.map((m) => `**${m.emoji ?? ''} ${m.title}** (menu #${m.id}, position ${m.position}${m.free ? ', free for everyone' : ''})${m.messageId ? ` (posted in <#${m.channelId}>)` : ' (not posted)'}\n${m.colours.map((c) => `<@&${c.roleId}>`).join(' ') || 'no colours yet'}`).join('\n\n').slice(0, 1900)
           : 'No menus yet. Make one with `/colours menu create`.',
       ));
     }
