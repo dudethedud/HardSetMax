@@ -33,6 +33,8 @@ model ColourMenu {
   banner     Bytes?
   bannerName String?
   position   Int
+  // Free menus: anyone can pick from them (no unlock role), and their colours are never taken off.
+  free       Boolean      @default(false)
   // Where it's posted, once /colours post has run.
   channelId  String?
   messageId  String?

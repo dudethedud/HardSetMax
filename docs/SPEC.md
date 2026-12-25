@@ -11,21 +11,22 @@ Other bots already give reppers a role. This bot never looks at tags or statuses
   - a **banner image** (optional), then a box with
   - a heading: emoji (optional) + underlined title, e.g. "🫐 __Pinks/Magentas__"
   - the colour roles, listed as role mentions (shown in their colours; nobody is pinged)
-  - "╰ Max Selection: **1**"
+  - "╰ Max Selection: **1**" (and "╰ Free for everyone ♡" on a free menu)
   - a **Make a selection** dropdown with one option per colour and **Remove colour**.
 - Colours are **existing roles**. The bot never creates, renames or recolours them (the only roles it makes are staff colour roles, §13).
 - A role can be in only one menu. A menu holds at most 24 colours (a dropdown holds 25 options, one is Remove colour).
 - Refused as colours: @everyone, bot-managed roles, roles above the bot's highest role, roles with moderator/admin permissions (a menu would hand them to anyone), and unlock roles.
+- **Free menus** (`/colours menu create … free:true`, or `edit … free:true/false`), e.g. Christmas colours: anyone can pick from them, no unlock role needed, and their colours are never taken off.
 - Menus have a position (order in the channel). Banners are stored in the database (Discord's attachment links expire); PNG, JPG, GIF or WebP up to 8 MB, downloaded only from Discord's CDN and checked by their first bytes.
 
 ## 2. Picking
-- Only **reppers** (members with at least one unlock role) can pick. Others get a private note: rep the server to unlock colours.
-- **One colour across all menus:** picking removes every menu colour the member has and gives the new one, in one Discord request.
-- **Remove colour** takes the member's menu colours off.
+- Only **reppers** (members with at least one unlock role) can pick from the normal menus. Others get a private note: rep the server to unlock colours. Anyone can pick from a free menu.
+- **One colour per slot:** the normal menus share one slot (picking swaps the member's colour from any of them); **each free menu is its own slot**. So a member can wear one repper colour and one Christmas colour at once, and picking a Christmas colour only swaps their Christmas colour. Discord shows whichever of their colour roles is higher in the role list. Each pick is one Discord request.
+- **Remove colour** takes off the member's colour from that slot.
 - Replies are private. The dropdown resets after each pick.
 
 ## 3. Losing repper
-- When a member loses their **last** unlock role, the bot removes their menu colours immediately (member update event).
+- When a member loses their **last** unlock role, the bot removes their colours from the normal menus immediately (member update event). Free-menu colours stay.
 - At startup and every hour, the bot checks every member (in case an event was missed, e.g. while offline).
 - Removing an unlock role from the config runs the same check.
 - If no unlock roles are configured, nobody is stripped.
