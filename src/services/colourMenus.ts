@@ -100,15 +100,15 @@ export class ColourMenuService {
 
   // ---- Admin: menus ----
 
-  async createMenu(title: string, emoji: string | null, banner: Banner | null, free = false): Promise<string> {
+  async createMenu(title: string, emoji: string | null, banner: Banner | null, free = false, decor: string | null = null): Promise<string> {
     const last = await this.db.colourMenu.findFirst({ orderBy: { position: 'desc' } });
     const menu = await this.db.colourMenu.create({
-      data: { title, emoji, free, banner: banner ? new Uint8Array(banner.data) : null, bannerName: banner?.name ?? null, position: (last?.position ?? -1) + 1 },
+      data: { title, emoji, free, decor, banner: banner ? new Uint8Array(banner.data) : null, bannerName: banner?.name ?? null, position: (last?.position ?? -1) + 1 },
     });
     return `✅ Made the ${free ? '**free** ' : ''}menu **${menu.title}**${free ? ' (anyone can pick from it)' : ''}. Add colours with \`/colours menu add-role\`, then \`/colours post\`.`;
   }
 
-  async editMenu(id: number, change: { title?: string; emoji?: string | null; banner?: Banner | null; position?: number; free?: boolean }): Promise<string> {
+  async editMenu(id: number, change: { title?: string; emoji?: string | null; banner?: Banner | null; position?: number; free?: boolean; decor?: string | null }): Promise<string> {
     const menu = await this.db.colourMenu.findUnique({ where: { id } });
     if (!menu) return '❌ That menu no longer exists.';
     await this.db.colourMenu.update({
@@ -118,6 +118,7 @@ export class ColourMenuService {
         ...(change.emoji !== undefined ? { emoji: change.emoji } : {}),
         ...(change.position !== undefined ? { position: change.position } : {}),
         ...(change.free !== undefined ? { free: change.free } : {}),
+        ...(change.decor !== undefined ? { decor: change.decor } : {}),
         ...(change.banner !== undefined ? { banner: change.banner ? new Uint8Array(change.banner.data) : null, bannerName: change.banner?.name ?? null } : {}),
       },
     });
@@ -198,12 +199,15 @@ export class ColourMenuService {
         ...roles.map((r) => new StringSelectMenuOptionBuilder().setLabel(r.name.slice(0, 100)).setValue(r.id)),
         new StringSelectMenuOptionBuilder().setLabel('Remove colour').setValue(NO_COLOUR).setEmoji('✖️'),
       );
-    const box = new ContainerBuilder()
+    const box = new ContainerBuilder();
+    if (menu.decor) box.addTextDisplayComponents(new TextDisplayBuilder().setContent(menu.decor));
+    box
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${menu.emoji ? `${menu.emoji} ` : ''}__${menu.title}__`))
       .addSeparatorComponents(new SeparatorBuilder())
       .addTextDisplayComponents(new TextDisplayBuilder().setContent([...roles.map((r) => r.toString()), '╰ Max Selection: **1**', ...(menu.free ? ['╰ Free for everyone ♡'] : [])].join('\n')))
       .addSeparatorComponents(new SeparatorBuilder())
       .addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select));
+    if (menu.decor) box.addTextDisplayComponents(new TextDisplayBuilder().setContent(menu.decor));
     const banner = menu.banner && menu.bannerName ? new AttachmentBuilder(Buffer.from(menu.banner), { name: menu.bannerName }) : null;
     const gallery = banner ? [new MediaGalleryBuilder().addItems((i) => i.setURL(`attachment://${menu.bannerName}`))] : [];
     return { components: [...gallery, box], files: banner ? [banner] : [], flags: MessageFlags.IsComponentsV2 };
