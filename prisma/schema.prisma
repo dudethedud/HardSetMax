@@ -29,6 +29,8 @@ model ColourMenu {
   id         Int          @id @default(autoincrement())
   title      String
   emoji      String?
+  // Decoration: a line of emojis shown at the top and bottom of the menu box (e.g. Christmas emojis).
+  decor      String?
   // The banner image itself (Discord's attachment links expire), and its file name.
   banner     Bytes?
   bannerName String?

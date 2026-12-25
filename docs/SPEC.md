@@ -16,6 +16,7 @@ Other bots already give reppers a role. This bot never looks at tags or statuses
 - Colours are **existing roles**. The bot never creates, renames or recolours them (the only roles it makes are staff colour roles, §13).
 - A role can be in only one menu. A menu holds at most 24 colours (a dropdown holds 25 options, one is Remove colour).
 - Refused as colours: @everyone, bot-managed roles, roles above the bot's highest role, roles with moderator/admin permissions (a menu would hand them to anyone), and unlock roles.
+- **Decoration** (`decor:` on `/colours menu create` or `edit`, `none` to remove): a line of emojis shown at the top and bottom of the menu box, e.g. Christmas emojis. Server emojis only show if Carter can use them.
 - **Free menus** (`/colours menu create … free:true`, or `edit … free:true/false`), e.g. Christmas colours: anyone can pick from them, no unlock role needed, and their colours are never taken off.
 - Menus have a position (order in the channel). Banners are stored in the database (Discord's attachment links expire); PNG, JPG, GIF or WebP up to 8 MB, downloaded only from Discord's CDN and checked by their first bytes.
 

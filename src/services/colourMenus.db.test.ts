@@ -196,6 +196,15 @@ describe.skipIf(!url)('colour menus', () => {
     // The menu says it's free.
     expect(JSON.stringify(t.service.render((await t.service.menus()).find((x) => x.id === xmas!.id)!, t.guild))).toContain('Free for everyone');
 
+    // Decoration: shown at the top and bottom of the box, and can be removed.
+    const decor = '<a:snowball2:1> <a:snowball1:2> <a:reindeer_smoosh:3> <:blanket:4>';
+    await t.service.editMenu(xmas!.id, { decor });
+    const box = (t.service.render((await t.service.menus()).find((x) => x.id === xmas!.id)!, t.guild).components!.at(-1) as { toJSON: () => { components: { content?: string }[] } }).toJSON().components;
+    expect(box[0]!.content).toBe(decor);
+    expect(box.at(-1)!.content).toBe(decor);
+    await t.service.editMenu(xmas!.id, { decor: null });
+    expect(JSON.stringify(t.service.render((await t.service.menus()).find((x) => x.id === xmas!.id)!, t.guild))).not.toContain('snowball');
+
     // Made reppers-only again: non-reppers lose its colours at the next check.
     expect(await t.service.editMenu(xmas!.id, { free: false })).toMatch(/needs an unlock role again/);
     expect(await t.service.check(stranger)).toBe(1);
