@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBumpDone, nextBump, NORMAL_BUMP_MS, parseBump } from './bump.js';
+import { isBumpDone, nextAfterButton, nextBump, NORMAL_BUMP_MS, parseBump, QUICK_BUMP_MS } from './bump.js';
 
 const T = 1_798_200_000; // seconds
 const quickText = `Check it out on DISBOARD.\n\n⚡ Bumped early with **DISBOARD Pro**! Used 1 accelerated bump (7 of 12 left).\n\nReminder set for <t:${T + 1800}:F> (<t:${T + 1800}:R>), when a DISBOARD Pro accelerated bump becomes available. A normal bump is possible <t:${T + 7200}:R>.`;
@@ -27,5 +27,11 @@ describe('bump rules', () => {
     // Nothing readable (or times in the past): 2 hours.
     expect(nextBump(parseBump('Bump done!'), now)).toEqual({ at: now + NORMAL_BUMP_MS, quick: false, fallback: true });
     expect(nextBump(parseBump(`Reminder set for <t:${T - 10}:F>`), now).fallback).toBe(true);
+  });
+
+  it('"I bumped": 30 minutes, or 2 hours when no quick bumps are left', () => {
+    expect(nextAfterButton(null, 0)).toEqual({ at: QUICK_BUMP_MS, quick: true });
+    expect(nextAfterButton(5, 0)).toEqual({ at: QUICK_BUMP_MS, quick: true });
+    expect(nextAfterButton(0, 0)).toEqual({ at: NORMAL_BUMP_MS, quick: false });
   });
 });

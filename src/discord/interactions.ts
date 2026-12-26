@@ -5,6 +5,7 @@ import { ACCESS_DENIED, checkAccess, type AccessLevel, type AccessResult } from 
 import { MENU_SELECT_PREFIX } from '../services/colourMenus.js';
 import { DONATE_BUTTON_ID } from '../services/donations.js';
 import { CHECKIN_STOP_ID } from '../services/dm.js';
+import { BUMP_DONE_BUTTON_ID } from '../services/bump.js';
 import { OPTED_OUT_TEXT } from './commands/checkins.js';
 import { COMMANDS_BY_NAME } from './commands/index.js';
 import type { AppContext } from './commands/types.js';
@@ -62,9 +63,19 @@ async function handleAutocomplete(interaction: AutocompleteInteraction, ctx: App
   }
 }
 
-/** The donation panel's Donate button (the member's code and the Ko-fi link, privately), and "Stop these DMs" in check-in DMs. */
+/** The donation panel's Donate button (the member's code and the Ko-fi link, privately), "Stop these DMs" in check-in DMs, and "I bumped" on bump reminders. */
 async function handleButton(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
   if (interaction.customId === CHECKIN_STOP_ID) return handleCheckinStop(interaction, ctx);
+  if (interaction.customId === BUMP_DONE_BUTTON_ID && interaction.inCachedGuild() && interaction.guildId === ctx.env.GUILD_ID) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    try {
+      await interaction.editReply({ content: await ctx.bump.tapBumped(interaction.user.id), allowedMentions: { parse: [] } });
+    } catch (err) {
+      ctx.log.error({ err }, 'bump button failed');
+      await interaction.editReply('❌ Something went wrong. Please try again.').catch(() => undefined);
+    }
+    return;
+  }
   if (interaction.customId !== DONATE_BUTTON_ID || !interaction.inCachedGuild() || interaction.guildId !== ctx.env.GUILD_ID) {
     await interaction.reply({ content: 'This button no longer works.', flags: MessageFlags.Ephemeral });
     return;

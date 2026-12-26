@@ -131,8 +131,11 @@ Carter gives the **repping role** itself, so the roletag bot isn't needed. Rules
 - **Stored:** only which role belongs to whom (`StaffColourRole`) and the staff role (`StaffRoleSettings`). The roles themselves live in Discord.
 
 ## 14. Bump reminders (DISBOARD)
-- **Setup (admins):** `/bump setup channel:#bump role:@Bumpers` (role optional, not @everyone). `/bump status` shows the next reminder and quick bumps left; `/bump off` stops them.
+- **Setup (admins):** `/bump setup channel:#bump role:@Bumpers` (role optional, not @everyone). `/bump status` shows the next reminder and quick bumps left; `/bump now` posts a reminder straight away; `/bump off` stops them.
 - **Spotting a bump:** DISBOARD's public "Bump done!" reply to `/bump`. Its "please wait" replies are ephemeral, so Carter only sees successful bumps. Also read when DISBOARD edits its reply in (raw gateway event, since messages aren't cached).
 - **When to remind:** the reply says when the next DISBOARD Pro quick bump opens ("Reminder set for …", 30 minutes) and when a normal bump opens ("A normal bump is possible …", 2 hours), plus quick bumps left ("7 of 12 left"). Carter reminds at the earliest of those, skipping quick bumps when 0 are left. If no time can be read, it reminds 2 hours after the bump (and logs a warning).
+- **DISBOARD sometimes only answers privately** ("bumped this server", only the bumper sees it), and bots can't see that. For those:
+  - **"✅ I bumped" button** on each reminder (fixed ID, global handler). A tap sets the next reminder 30 minutes later, or 2 hours once DISBOARD has said no quick bumps are left. Taps within 5 minutes of the last bump count once. A public "Bump done!" still wins, since it has DISBOARD's exact times. Only the newest reminder keeps its button.
+  - **Safety repeat:** after each reminder the next one is armed 2 hours later; if nobody bumped (seen or tapped) by then, it says "Still time to bump!". So at most one reminder every 2 hours while nobody bumps.
 - **The reminder:** "⚡ Quick bump ready! (7 of 12 quick bumps left)" or "🔔 Time to bump!", with a clickable `/bump`, pinging only the chosen role. Each bump replaces the pending reminder. The next time is stored, so restarts keep it; one missed while offline is sent on start.
 - **Privacy:** needs the Message Content intent (Discord hides embeds without it). Only DISBOARD's messages are read; no message text is stored, only the next bump time and quick bumps left. Without the intent Carter still starts, logs a warning, and can't see bumps.

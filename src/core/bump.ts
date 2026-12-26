@@ -5,6 +5,17 @@ export const DISBOARD_BOT_ID = '302050872383242240';
 export const DISBOARD_BUMP_COMMAND_ID = '947088344167366698';
 /** A normal DISBOARD bump is every 2 hours: the fallback when no time can be read. */
 export const NORMAL_BUMP_MS = 2 * 60 * 60 * 1000;
+/** A DISBOARD Pro quick (accelerated) bump is every 30 minutes. */
+export const QUICK_BUMP_MS = 30 * 60 * 1000;
+
+/**
+ * Someone tapped "I bumped" (DISBOARD sometimes only answers privately, so Carter can't
+ * see the bump): next reminder in 30 minutes, or 2 hours once no quick bumps are known
+ * to be left.
+ */
+export function nextAfterButton(quickLeft: number | null, now: number): { at: number; quick: boolean } {
+  return quickLeft === 0 ? { at: now + NORMAL_BUMP_MS, quick: false } : { at: now + QUICK_BUMP_MS, quick: true };
+}
 
 export interface BumpInfo {
   /** When a DISBOARD Pro accelerated (quick) bump opens, if the message says. */

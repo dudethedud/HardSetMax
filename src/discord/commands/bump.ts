@@ -15,6 +15,7 @@ export const bumpCommand = defineCommand({
           .addChannelOption((o) => o.setName('channel').setDescription('e.g. #bump').addChannelTypes(ChannelType.GuildText).setRequired(true))
           .addRoleOption((o) => o.setName('role').setDescription('Role to ping (leave out for no ping)')),
       )
+      .addSubcommand((s) => s.setName('now').setDescription('Post a bump reminder right now'))
       .addSubcommand((s) => s.setName('status').setDescription('The next reminder and quick bumps left'))
       .addSubcommand((s) => s.setName('off').setDescription('Stop bump reminders')),
   async execute(interaction, ctx) {
@@ -25,6 +26,7 @@ export const bumpCommand = defineCommand({
       return void (await reply(await ctx.bump.setup(channel.id, interaction.options.getRole('role'))));
     }
     if (sub === 'off') return void (await reply(await ctx.bump.off()));
+    if (sub === 'now') return void (await reply(await ctx.bump.remindNow()));
     return void (await reply(ctx.bump.status()));
   },
 });
