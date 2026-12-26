@@ -49,7 +49,7 @@ All under `/colours`, guild-only, hidden from everyone without Administrator (`d
 | `/colours menu remove-role role` | Take a role out of its menu |
 | `/colours menu list` | Menus, their colours and where they're posted |
 | `/colours unlock-role add\|remove\|list [role]` | Roles that make someone a repper |
-| `/colours post channel [fresh]` | Post or update every menu in order; `fresh` deletes and reposts them |
+| `/colours post channel [menu] [fresh]` | Post or update every menu in order; `fresh` deletes and reposts them. With `menu`, only that menu (the others stay where they are). A menu already posted in another channel moves (its old message is deleted), and the reply says so |
 | `/colours log-channel [channel]` | Where removals and donations are logged; empty turns it off |
 | `/donations setup\|goal\|donor-role\|add\|remove\|list\|reset` | The donation panel (§7) |
 
