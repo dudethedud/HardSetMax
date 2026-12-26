@@ -188,7 +188,10 @@ try {
     log.warn({ err }, 'could not check the Message Content intent');
     return false;
   });
-  if (!canReadEmbeds) log.warn('Message Content intent is off (Developer Portal → Bot): bump reminders can’t see DISBOARD’s bumps');
+  if (!canReadEmbeds) {
+    log.warn('Message Content intent is off (Developer Portal → Bot): bump reminders can’t see DISBOARD’s bumps');
+    bump.noteCantReadEmbeds();
+  }
   await client.login(env.DISCORD_TOKEN);
 } catch (err) {
   const msg = err instanceof Error ? err.message : String(err);

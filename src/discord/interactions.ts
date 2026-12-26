@@ -5,7 +5,7 @@ import { ACCESS_DENIED, checkAccess, type AccessLevel, type AccessResult } from 
 import { MENU_SELECT_PREFIX } from '../services/colourMenus.js';
 import { DONATE_BUTTON_ID } from '../services/donations.js';
 import { CHECKIN_STOP_ID } from '../services/dm.js';
-import { BUMP_DONE_BUTTON_ID } from '../services/bump.js';
+import { BUMP_DONE_BUTTON_ID, BUMP_LEFT_SELECT_ID } from '../services/bump.js';
 import { OPTED_OUT_TEXT } from './commands/checkins.js';
 import { COMMANDS_BY_NAME } from './commands/index.js';
 import type { AppContext } from './commands/types.js';
@@ -21,6 +21,7 @@ function accessOf(interaction: ChatInputCommandInteraction | AutocompleteInterac
 }
 
 export async function handleInteraction(interaction: Interaction, ctx: AppContext): Promise<void> {
+  if (interaction.isStringSelectMenu() && interaction.customId === BUMP_LEFT_SELECT_ID) return handleBumpLeft(interaction, ctx);
   if (interaction.isStringSelectMenu()) return handleMenuPick(interaction, ctx);
   if (interaction.isButton()) return handleButton(interaction, ctx);
   if (interaction.isAutocomplete()) return handleAutocomplete(interaction, ctx);
@@ -69,7 +70,7 @@ async function handleButton(interaction: ButtonInteraction, ctx: AppContext): Pr
   if (interaction.customId === BUMP_DONE_BUTTON_ID && interaction.inCachedGuild() && interaction.guildId === ctx.env.GUILD_ID) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
-      await interaction.editReply({ content: await ctx.bump.tapBumped(interaction.user.id), allowedMentions: { parse: [] } });
+      await interaction.editReply({ ...(await ctx.bump.tapBumped(interaction.user.id)), allowedMentions: { parse: [] } });
     } catch (err) {
       ctx.log.error({ err }, 'bump button failed');
       await interaction.editReply('❌ Something went wrong. Please try again.').catch(() => undefined);
@@ -99,6 +100,19 @@ async function handleCheckinStop(interaction: ButtonInteraction, ctx: AppContext
   } catch (err) {
     ctx.log.error({ err }, 'check-in opt-out failed');
     await interaction.reply({ content: '❌ Something went wrong. Try /checkins off in the server.' }).catch(() => undefined);
+  }
+}
+
+/** The "how many quick bumps are left?" dropdown under a private "I bumped" reply. */
+async function handleBumpLeft(interaction: StringSelectMenuInteraction, ctx: AppContext): Promise<void> {
+  if (!interaction.inCachedGuild() || interaction.guildId !== ctx.env.GUILD_ID) return;
+  try {
+    const value = interaction.values[0];
+    const text = await ctx.bump.setQuickLeft(value === undefined || value === 'unknown' ? null : Number(value), 'member');
+    await interaction.update({ content: text, components: [], allowedMentions: { parse: [] } });
+  } catch (err) {
+    ctx.log.error({ err }, 'bump quick-left pick failed');
+    await interaction.reply({ content: '❌ Something went wrong. Please try again.', flags: MessageFlags.Ephemeral }).catch(() => undefined);
   }
 }
 
