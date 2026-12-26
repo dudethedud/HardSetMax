@@ -58,7 +58,7 @@ All under `/colours`, guild-only, hidden from everyone without Administrator (`d
 The `menu` option autocompletes menu titles (for admins only).
 
 ## 5. Data
-Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); repping's `RepSettings` and `RepMember` (§12); staff colour roles' `StaffRoleSettings` and `StaffColourRole` (§13, only which role is whose). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
+Postgres via Prisma. Tables: `Settings` (log channel), `UnlockRole`, `ColourMenu` (title, emoji, banner bytes, position, posted message), `MenuColour` (role, menu, position); donations (§7); check-ins' `MemberActivity` and `CheckinState` (§9, timestamps only); repping's `RepSettings` and `RepMember` (§12); staff colour roles' `StaffRoleSettings` and `StaffColourRole` (§13, only which role is whose); bump reminders' `BumpSettings` (§14, the channel, ping role and next bump time). Member colour choices are **not** stored: Discord's roles are the record of who wears what. No message content is stored.
 
 ## 6. Running
 - Only one copy connects to Discord at a time (`gateway-leader` Postgres advisory lock).
@@ -129,3 +129,10 @@ Carter gives the **repping role** itself, so the roletag bot isn't needed. Rules
 - **`/staffcolour remove`:** deletes their own role.
 - **Cleanup:** when someone loses the staff role, their role is **deleted 10 minutes later** (a quick re-role doesn't cost it); when they leave, at once. More than 10 such deletions within 5 minutes trips the mass-removal brake (paused 15 minutes, logged once). If something else takes their own role off them while they're staff, Carter puts it back. A personal role deleted by hand is forgotten. Startup and the hourly sweep catch anything missed. Every role made, changed or deleted is posted to the log channel.
 - **Stored:** only which role belongs to whom (`StaffColourRole`) and the staff role (`StaffRoleSettings`). The roles themselves live in Discord.
+
+## 14. Bump reminders (DISBOARD)
+- **Setup (admins):** `/bump setup channel:#bump role:@Bumpers` (role optional, not @everyone). `/bump status` shows the next reminder and quick bumps left; `/bump off` stops them.
+- **Spotting a bump:** DISBOARD's public "Bump done!" reply to `/bump`. Its "please wait" replies are ephemeral, so Carter only sees successful bumps. Also read when DISBOARD edits its reply in (raw gateway event, since messages aren't cached).
+- **When to remind:** the reply says when the next DISBOARD Pro quick bump opens ("Reminder set for …", 30 minutes) and when a normal bump opens ("A normal bump is possible …", 2 hours), plus quick bumps left ("7 of 12 left"). Carter reminds at the earliest of those, skipping quick bumps when 0 are left. If no time can be read, it reminds 2 hours after the bump (and logs a warning).
+- **The reminder:** "⚡ Quick bump ready! (7 of 12 quick bumps left)" or "🔔 Time to bump!", with a clickable `/bump`, pinging only the chosen role. Each bump replaces the pending reminder. The next time is stored, so restarts keep it; one missed while offline is sent on start.
+- **Privacy:** needs the Message Content intent (Discord hides embeds without it). Only DISBOARD's messages are read; no message text is stored, only the next bump time and quick bumps left. Without the intent Carter still starts, logs a warning, and can't see bumps.

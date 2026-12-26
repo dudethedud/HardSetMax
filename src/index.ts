@@ -1,13 +1,15 @@
 // The colour menu bot (docs/SPEC.md): starts after taking the gateway-leader lock,
 // so only one copy is ever connected to Discord.
 import { StaffRoleService } from './services/staffRoles.js';
+import { BumpService } from './services/bump.js';
 import { mayStillRep } from './core/rep.js';
+import { DISBOARD_BOT_ID } from './core/bump.js';
 import type { Server } from 'node:http';
 import { Events } from 'discord.js';
 import { loadEnv } from './config/env.js';
 import { explainDbError, pgConfig } from './db/connection.js';
 import { createDb } from './db/prisma.js';
-import { createClient } from './discord/client.js';
+import { addMessageContentIfAllowed, createClient } from './discord/client.js';
 import type { AppContext } from './discord/commands/types.js';
 import { handleInteraction } from './discord/interactions.js';
 import { registerCommands } from './discord/registerCommands.js';
@@ -75,7 +77,8 @@ colours.stillReps = (member) => {
   return mayStillRep(rep.repping(member));
 };
 const staffRoles = new StaffRoleService(client, env.GUILD_ID, db, log);
-const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep, staffRoles };
+const bump = new BumpService(client, env.GUILD_ID, db, log);
+const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep, staffRoles, bump };
 
 // Steps run in order: stop taking Ko-fi donations before the database closes.
 let webhook: Server | null = null;
@@ -119,7 +122,18 @@ client.once(Events.ClientReady, (c) => {
     setInterval(checkinTick, CHECKIN_TICK_MS).unref();
   }
 });
-client.on(Events.MessageCreate, (message) => checkins.noteMessage(message));
+client.on(Events.MessageCreate, (message) => {
+  checkins.noteMessage(message);
+  if (message.author.id === DISBOARD_BOT_ID) {
+    bump.onMessage({ id: message.id, guildId: message.guildId, authorId: message.author.id, embeds: message.embeds.map((e) => ({ title: e.title, description: e.description, fields: e.fields })) }).catch(logErrors('bump check'));
+  }
+});
+// DISBOARD may post "thinking…" and edit in "Bump done!". Messages aren't cached, so
+// discord.js drops those edits: read them from the raw gateway event instead.
+client.on(Events.Raw, (packet: { t?: string; d?: { id?: string; guild_id?: string; author?: { id?: string }; embeds?: { title?: string; description?: string; fields?: { name: string; value: string }[] }[] } }) => {
+  if (packet.t !== 'MESSAGE_UPDATE' || packet.d?.author?.id !== DISBOARD_BOT_ID || !packet.d.id) return;
+  bump.onMessage({ id: packet.d.id, guildId: packet.d.guild_id, authorId: packet.d.author.id, embeds: packet.d.embeds ?? [] }).catch(logErrors('bump check'));
+});
 client.on(Events.InteractionCreate, (interaction) => {
   handleInteraction(interaction, ctx).catch(logErrors('interaction handler'));
 });
@@ -160,6 +174,7 @@ try {
   await colours.load();
   await rep.load();
   await staffRoles.load();
+  await bump.load();
   // Ko-fi donations: only when a token is set, on the host's port.
   const port = env.WEBHOOK_PORT ?? env.SERVER_PORT;
   if (env.KOFI_VERIFICATION_TOKEN && port) {
@@ -169,6 +184,11 @@ try {
     log.warn('KOFI_VERIFICATION_TOKEN is set but there is no port (WEBHOOK_PORT or SERVER_PORT): Ko-fi donations are off');
   }
   await registerCommands(env, log);
+  const canReadEmbeds = await addMessageContentIfAllowed(client, env.DISCORD_TOKEN).catch((err: unknown) => {
+    log.warn({ err }, 'could not check the Message Content intent');
+    return false;
+  });
+  if (!canReadEmbeds) log.warn('Message Content intent is off (Developer Portal → Bot): bump reminders can’t see DISBOARD’s bumps');
   await client.login(env.DISCORD_TOKEN);
 } catch (err) {
   const msg = err instanceof Error ? err.message : String(err);

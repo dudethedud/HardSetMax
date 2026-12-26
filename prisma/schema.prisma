@@ -158,3 +158,17 @@ model StaffColourRole {
   roleId    String   @unique
   createdAt DateTime @default(now())
 }
+
+// Bump reminders for DISBOARD (SPEC §14): where to remind, who to ping, and when the
+// next bump opens (read from DISBOARD's "Bump done!" message; no message text is kept).
+model BumpSettings {
+  guildId    String    @id
+  channelId  String?
+  pingRoleId String?
+  // The next reminder; null once it's been sent.
+  nextAt     DateTime?
+  // Whether nextAt is a DISBOARD Pro quick (accelerated) bump, and how many are left.
+  quick      Boolean   @default(false)
+  quickLeft  Int?
+  quickTotal Int?
+}

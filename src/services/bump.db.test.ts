@@ -1,0 +1,106 @@
+// Bump reminders against Postgres, with a fake channel and clock.
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { pino } from 'pino';
+import type { Client, Role } from 'discord.js';
+import { DISBOARD_BOT_ID } from '../core/bump.js';
+import { createDb, type Db } from '../db/prisma.js';
+import { BumpService, type BumpMessage } from './bump.js';
+
+const url = process.env['TEST_DATABASE_URL'];
+const GUILD = '900000000000000001';
+const CHANNEL = '900000000000000060';
+const PING = '900000000000000061';
+
+describe.skipIf(!url)('bump reminders', () => {
+  const db: Db = createDb({ connectionString: url }, 3);
+  const log = pino({ level: 'silent' });
+  let clock = 1_798_200_000_000;
+  let timers: { fn: () => void; ms: number }[] = [];
+  let sent: { content: string; allowedMentions: unknown }[] = [];
+  const channel = { isSendable: () => true, send: (o: { content: string; allowedMentions: unknown }) => (sent.push(o), Promise.resolve(o)) };
+  const client = { channels: { fetch: (id: string) => Promise.resolve(id === CHANNEL ? channel : null) } } as unknown as Client;
+  const service = () => new BumpService(client, GUILD, db, log, () => clock, (fn, ms) => (timers.push({ fn, ms }), null));
+  const role = { id: PING, guild: { id: GUILD }, toString: () => `<@&${PING}>` } as unknown as Role;
+  const s = (ms: number) => Math.floor(ms / 1000);
+  const fire = async () => {
+    const t = timers.pop()!;
+    clock += t.ms;
+    t.fn();
+    await new Promise((r) => setTimeout(r, 50));
+  };
+  const done = (id: string, description: string, authorId = DISBOARD_BOT_ID): BumpMessage => ({ id, guildId: GUILD, authorId, embeds: [{ title: 'Bump done! :thumbsup:', description }] });
+
+  beforeEach(async () => {
+    await db.bumpSettings.deleteMany();
+    timers = [];
+    sent = [];
+  });
+  afterAll(() => db.$disconnect());
+
+  it('a quick bump: reminds 30 minutes later with the quick bumps left, pinging the role', async () => {
+    const b = service();
+    await b.load();
+    expect(await b.setup(CHANNEL, role)).toMatch(/pinging/);
+    const quick = clock + 30 * 60_000;
+    const text = `⚡ Bumped early with **DISBOARD Pro**! Used 1 accelerated bump (7 of 12 left).\n\nReminder set for <t:${s(quick)}:F> (<t:${s(quick)}:R>), when a DISBOARD Pro accelerated bump becomes available. A normal bump is possible <t:${s(clock + 7_200_000)}:R>.`;
+    expect(await b.onMessage(done('m1', text))).toBe(true);
+    // The same message again (DISBOARD edits it) is counted once.
+    expect(await b.onMessage(done('m1', text))).toBe(false);
+    expect(timers.at(-1)!.ms).toBe(30 * 60_000);
+    expect(b.status()).toMatch(/quick bump/);
+    expect(b.status()).toMatch(/7 of 12/);
+    await fire();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.content).toContain(`<@&${PING}>`);
+    expect(sent[0]!.content).toContain('Quick bump ready');
+    expect(sent[0]!.content).toContain('7 of 12 quick bumps left');
+    expect(sent[0]!.allowedMentions).toEqual({ parse: [], roles: [PING] });
+    expect(b.state.nextAt).toBeNull();
+  });
+
+  it('no quick bumps left: reminds at the normal time; unreadable: after 2 hours', async () => {
+    const b = service();
+    await b.load();
+    await b.setup(CHANNEL, null);
+    await b.onMessage(done('m2', `Used 1 accelerated bump (0 of 12 left). A normal bump is possible <t:${s(clock + 7_200_000)}:R>.`));
+    expect(timers.at(-1)!.ms).toBe(7_200_000);
+    await fire();
+    expect(sent[0]!.content).toMatch(/^🔔 \*\*Time to bump!\*\*/);
+    await b.onMessage(done('m3', 'Check it out on DISBOARD.'));
+    expect(timers.at(-1)!.ms).toBe(7_200_000);
+  });
+
+  it('ignores other bots, other servers and DISBOARD messages that aren’t a bump', async () => {
+    const b = service();
+    await b.load();
+    await b.setup(CHANNEL, null);
+    expect(await b.onMessage(done('x1', 'Bump done!', '123'))).toBe(false);
+    expect(await b.onMessage({ ...done('x2', 'Bump done!'), guildId: '999' })).toBe(false);
+    expect(await b.onMessage({ id: 'x3', guildId: GUILD, authorId: DISBOARD_BOT_ID, embeds: [{ description: 'With DISBOARD Pro, this server can be bumped …' }] })).toBe(false);
+    expect(b.state.nextAt).toBeNull();
+  });
+
+  it('survives a restart, and a reminder missed while offline is sent on start', async () => {
+    const b = service();
+    await b.load();
+    await b.setup(CHANNEL, role);
+    await b.onMessage(done('m4', `Reminder set for <t:${s(clock + 1_800_000)}:F>. A normal bump is possible <t:${s(clock + 7_200_000)}:R>.`));
+    timers = [];
+    clock += 3_600_000; // offline past the reminder
+    const restarted = service();
+    await restarted.load();
+    expect(timers.at(-1)!.ms).toBe(0);
+    await fire();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('refuses @everyone as the ping, and off stops reminders', async () => {
+    const b = service();
+    await b.load();
+    expect(await b.setup(CHANNEL, { id: GUILD, guild: { id: GUILD } } as unknown as Role)).toMatch(/not @everyone/);
+    await b.setup(CHANNEL, null);
+    expect(await b.off()).toMatch(/off/);
+    expect(await b.onMessage(done('m5', 'Bump done!'))).toBe(true);
+    expect(b.status()).toMatch(/off/);
+  });
+});

@@ -1,11 +1,11 @@
-import { Client, GatewayIntentBits, Options } from 'discord.js';
+import { ApplicationFlagsBitField, Client, GatewayIntentBits, IntentsBitField, Options, Routes, type APIApplication } from 'discord.js';
 
 // GuildMembers is privileged (Developer Portal → Bot → Server Members Intent):
 // needed to see role changes and to check everyone in the hourly sweep.
 // GuildPresences is privileged (Developer Portal → Bot → Presence Intent): custom
 // statuses, to see ".gg/femboii" for repping (never stored).
-// GuildMessages (not privileged): when members talk, for check-in DMs. Without the
-// Message Content intent Discord sends no message text, and none is ever stored.
+// GuildMessages (not privileged): when members talk, for check-in DMs, and DISBOARD's
+// bump replies. Message text is never stored (see addMessageContentIfAllowed).
 const REQUIRED_INTENTS = {
   Guilds: GatewayIntentBits.Guilds,
   GuildMembers: GatewayIntentBits.GuildMembers,
@@ -27,3 +27,18 @@ export function createClient(): Client {
   });
 }
 
+/**
+ * Message Content (privileged, Developer Portal → Bot → Message Content Intent) is only
+ * for bump reminders: without it Discord hides embeds, and DISBOARD's next bump times
+ * are in its "Bump done!" embed. Only DISBOARD's messages are read and none is stored.
+ * Asking for it while it's switched off would stop Carter logging in, so ask Discord
+ * first and only add it when it's on. Returns whether it was added.
+ */
+export async function addMessageContentIfAllowed(client: Client, token: string): Promise<boolean> {
+  client.rest.setToken(token);
+  const app = (await client.rest.get(Routes.currentApplication())) as APIApplication;
+  const flags = new ApplicationFlagsBitField(app.flags ?? 0);
+  if (!flags.any([ApplicationFlagsBitField.Flags.GatewayMessageContent, ApplicationFlagsBitField.Flags.GatewayMessageContentLimited])) return false;
+  client.options.intents = new IntentsBitField([client.options.intents, GatewayIntentBits.MessageContent]).freeze();
+  return true;
+}
