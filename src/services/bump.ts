@@ -3,9 +3,9 @@
 // bumps open. Carter reads those times and posts a reminder when the earliest one
 // opens. Only the next reminder time is stored, never message text. DISBOARD's
 // "please wait" replies are ephemeral, so Carter only ever sees successful bumps.
-import type { Client, Role } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Client, type Message, type Role } from 'discord.js';
 import type { Logger } from 'pino';
-import { DISBOARD_BOT_ID, DISBOARD_BUMP_COMMAND_ID, isBumpDone, nextBump, parseBump } from '../core/bump.js';
+import { DISBOARD_BOT_ID, DISBOARD_BUMP_COMMAND_ID, isBumpDone, nextAfterButton, nextBump, NORMAL_BUMP_MS, parseBump } from '../core/bump.js';
 import type { Db } from '../db/prisma.js';
 
 /** The bits of a message Carter looks at: whether it's DISBOARD's and its embeds. */
@@ -26,12 +26,20 @@ interface State {
 }
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
+/** The "✅ I bumped" button on reminders (fixed ID, handled globally so it works after restarts). */
+export const BUMP_DONE_BUTTON_ID = 'bump:done';
+/** Taps within this long of the last bump (seen or tapped) count as the same bump. */
+const TAP_DEDUPE_MS = 5 * 60 * 1000;
 
 export class BumpService {
   #state: State = { channelId: null, pingRoleId: null, nextAt: null, quick: false, quickLeft: null, quickTotal: null };
   #timer: NodeJS.Timeout | null = null;
   /** DISBOARD may send the reply and then edit it: count each message once. */
   #seen = new Set<string>();
+  /** When the last bump was seen or tapped, and the last reminder posted (in memory only). */
+  #lastBumpAt = 0;
+  #lastReminder: Message | null = null;
+  #lastReminderAt = 0;
 
   constructor(
     private readonly client: Client,
@@ -74,7 +82,7 @@ export class BumpService {
     const s = this.#state;
     if (!s.channelId) return '🔕 Bump reminders are off. Set them up with `/bump setup`.';
     const lines = [`**Channel:** <#${s.channelId}>`, `**Ping:** ${s.pingRoleId ? `<@&${s.pingRoleId}>` : 'nobody'}`];
-    if (s.nextAt === null) lines.push('**Next reminder:** none yet (set when someone bumps, or already sent: bump now!)');
+    if (s.nextAt === null) lines.push('**Next reminder:** none yet: it starts at the next bump Carter sees, a tap on "✅ I bumped", or `/bump now`');
     else lines.push(`**Next reminder:** <t:${Math.floor(s.nextAt / 1000)}:R> (${s.quick ? '⚡ quick bump' : 'normal bump'})`);
     if (s.quickLeft !== null) lines.push(`**Quick bumps left:** ${s.quickLeft}${s.quickTotal !== null ? ` of ${s.quickTotal}` : ''}`);
     return lines.join('\n');
@@ -93,8 +101,38 @@ export class BumpService {
     if (next.fallback) this.log.warn('bump: couldn’t read the next bump time from DISBOARD’s message; reminding in 2 hours');
     await this.#save({ nextAt: next.at, quick: next.quick, quickLeft: info.quickLeft ?? (next.quick ? this.#state.quickLeft : null), quickTotal: info.quickTotal ?? (next.quick ? this.#state.quickTotal : null) });
     this.log.info({ nextAt: new Date(next.at).toISOString(), quick: next.quick, quickLeft: info.quickLeft }, 'bump seen; reminder set');
+    this.#lastBumpAt = this.now();
     this.#arm();
+    await this.#lastReminder?.edit({ components: [] }).catch(() => undefined);
     return true;
+  }
+
+  /**
+   * "✅ I bumped" under a reminder: for bumps DISBOARD only answered privately. Next
+   * reminder in 30 minutes (2 hours once no quick bumps are known to be left). A public
+   * "Bump done!" still wins, since it has DISBOARD's exact times. Returns the private reply.
+   */
+  async tapBumped(userId: string): Promise<string> {
+    if (!this.#state.channelId) return '🔕 Bump reminders are off.';
+    const now = this.now();
+    if (now - this.#lastBumpAt < TAP_DEDUPE_MS && this.#state.nextAt !== null) {
+      return `✅ Already noted, thanks! Next reminder <t:${Math.floor(this.#state.nextAt / 1000)}:R>.`;
+    }
+    const next = nextAfterButton(this.#state.quickLeft, now);
+    await this.#save({ nextAt: next.at, quick: next.quick });
+    this.#lastBumpAt = now;
+    this.log.info({ userId, nextAt: new Date(next.at).toISOString() }, 'bump: "I bumped" tapped; reminder set');
+    this.#arm();
+    await this.#lastReminder?.edit({ components: [] }).catch(() => undefined);
+    return `✅ Thanks for bumping! Next reminder <t:${Math.floor(next.at / 1000)}:R>${next.quick ? ' (⚡ quick bump)' : ''}.`;
+  }
+
+  /** /bump now: post a reminder straight away (e.g. to get things going). */
+  async remindNow(): Promise<string> {
+    if (!this.#state.channelId) return '🔕 Bump reminders are off. Set them up with `/bump setup`.';
+    await this.#save({ nextAt: this.now() });
+    await this.#fire();
+    return `🔔 Reminder posted in <#${this.#state.channelId}>.`;
   }
 
   #arm(): void {
@@ -109,16 +147,25 @@ export class BumpService {
     const s = this.#state;
     if (s.nextAt === null || !s.channelId) return;
     if (s.nextAt > this.now()) return this.#arm(); // a very long wait, re-armed in parts
-    await this.#save({ nextAt: null });
+    // Safety repeat: if no bump is seen or tapped, remind again in 2 hours (never more
+    // often), so the server isn't left unbumped when DISBOARD answers privately.
+    const repeat = this.#lastReminderAt > 0 && this.#lastBumpAt < this.#lastReminderAt; // nobody bumped since the last one
+    await this.#save({ nextAt: this.now() + NORMAL_BUMP_MS, quick: false });
+    this.#lastReminderAt = this.now();
+    this.#arm();
     const channel = await this.client.channels.fetch(s.channelId).catch(() => null);
     if (!channel?.isSendable()) {
       this.log.warn({ channelId: s.channelId }, 'bump reminder: can’t post in the channel');
       return;
     }
     const left = s.quickLeft !== null ? ` (${s.quickLeft}${s.quickTotal !== null ? ` of ${s.quickTotal}` : ''} quick bumps left)` : '';
-    const what = s.quick ? `⚡ **Quick bump ready!**${left}` : '🔔 **Time to bump!**';
-    await channel.send({
-      content: `${s.pingRoleId ? `<@&${s.pingRoleId}> ` : ''}${what} Use </bump:${DISBOARD_BUMP_COMMAND_ID}> to bump the server.`,
+    const what = repeat ? '🔔 **Still time to bump!** Nobody has bumped since the last reminder.' : s.quick ? `⚡ **Quick bump ready!**${left}` : '🔔 **Time to bump!**';
+    const button = new ButtonBuilder().setCustomId(BUMP_DONE_BUTTON_ID).setLabel('I bumped').setEmoji('✅').setStyle(ButtonStyle.Success);
+    // Only the newest reminder keeps its button.
+    await this.#lastReminder?.edit({ components: [] }).catch(() => undefined);
+    this.#lastReminder = await channel.send({
+      content: `${s.pingRoleId ? `<@&${s.pingRoleId}> ` : ''}${what} Use </bump:${DISBOARD_BUMP_COMMAND_ID}> to bump the server, then tap **I bumped** if Carter doesn’t see DISBOARD’s “Bump done!”.`,
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)],
       allowedMentions: { parse: [], roles: s.pingRoleId ? [s.pingRoleId] : [] },
     });
   }

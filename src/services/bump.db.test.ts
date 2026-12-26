@@ -16,8 +16,16 @@ describe.skipIf(!url)('bump reminders', () => {
   const log = pino({ level: 'silent' });
   let clock = 1_798_200_000_000;
   let timers: { fn: () => void; ms: number }[] = [];
-  let sent: { content: string; allowedMentions: unknown }[] = [];
-  const channel = { isSendable: () => true, send: (o: { content: string; allowedMentions: unknown }) => (sent.push(o), Promise.resolve(o)) };
+  type Sent = { content: string; allowedMentions: unknown; components: unknown[]; edits: unknown[] };
+  let sent: Sent[] = [];
+  const channel = {
+    isSendable: () => true,
+    send: (o: Omit<Sent, 'edits'>) => {
+      const m: Sent & { edit: (e: unknown) => Promise<unknown> } = { ...o, edits: [], edit: (e: unknown) => (m.edits.push(e), Promise.resolve(m)) };
+      sent.push(m);
+      return Promise.resolve(m);
+    },
+  };
   const client = { channels: { fetch: (id: string) => Promise.resolve(id === CHANNEL ? channel : null) } } as unknown as Client;
   const service = () => new BumpService(client, GUILD, db, log, () => clock, (fn, ms) => (timers.push({ fn, ms }), null));
   const role = { id: PING, guild: { id: GUILD }, toString: () => `<@&${PING}>` } as unknown as Role;
@@ -55,7 +63,9 @@ describe.skipIf(!url)('bump reminders', () => {
     expect(sent[0]!.content).toContain('Quick bump ready');
     expect(sent[0]!.content).toContain('7 of 12 quick bumps left');
     expect(sent[0]!.allowedMentions).toEqual({ parse: [], roles: [PING] });
-    expect(b.state.nextAt).toBeNull();
+    expect(sent[0]!.components).toHaveLength(1); // the "I bumped" button
+    // Safety repeat armed for 2 hours later.
+    expect(timers.at(-1)!.ms).toBe(7_200_000);
   });
 
   it('no quick bumps left: reminds at the normal time; unreadable: after 2 hours', async () => {
@@ -102,5 +112,39 @@ describe.skipIf(!url)('bump reminders', () => {
     expect(await b.off()).toMatch(/off/);
     expect(await b.onMessage(done('m5', 'Bump done!'))).toBe(true);
     expect(b.status()).toMatch(/off/);
+  });
+
+  it('"I bumped": next reminder in 30 minutes (2 hours with no quick bumps left), counted once, button taken off', async () => {
+    const b = service();
+    await b.load();
+    await b.setup(CHANNEL, role);
+    expect(await b.remindNow()).toMatch(/Reminder posted/);
+    expect(sent).toHaveLength(1);
+    expect(await b.tapBumped('u1')).toMatch(/Thanks for bumping!.*quick bump/);
+    expect(timers.at(-1)!.ms).toBe(30 * 60_000);
+    expect(sent[0]!.edits).toEqual([{ components: [] }]);
+    // A second tap right after is the same bump.
+    expect(await b.tapBumped('u2')).toMatch(/Already noted/);
+    expect(timers.at(-1)!.ms).toBe(30 * 60_000);
+    await fire();
+    expect(sent[1]!.content).toContain('Quick bump ready');
+    // A public "Bump done!" saying 0 left, then a tap later: 2 hours.
+    await b.onMessage(done('m6', `Used 1 accelerated bump (0 of 12 left). A normal bump is possible <t:${s(clock + 7_200_000)}:R>.`));
+    clock += 10 * 60_000;
+    expect(await b.tapBumped('u1')).not.toMatch(/quick/);
+    expect(timers.at(-1)!.ms).toBe(7_200_000);
+  });
+
+  it('safety repeat: nobody bumps after a reminder, so it reminds again 2 hours later, saying so', async () => {
+    const b = service();
+    await b.load();
+    await b.setup(CHANNEL, null);
+    await b.remindNow();
+    expect(timers.at(-1)!.ms).toBe(7_200_000);
+    await fire();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.content).toContain('Still time to bump');
+    expect(sent[0]!.edits).toEqual([{ components: [] }]); // only the newest keeps its button
+    expect(await service().tapBumped('u1')).toMatch(/off/); // a fresh service before load knows nothing
   });
 });
