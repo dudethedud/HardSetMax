@@ -34,4 +34,10 @@ describe('bump rules', () => {
     expect(nextAfterButton(5, 0)).toEqual({ at: QUICK_BUMP_MS, quick: true });
     expect(nextAfterButton(0, 0)).toEqual({ at: NORMAL_BUMP_MS, quick: false });
   });
+
+  it('a reminder time without "accelerated" is a normal bump (all quick bumps used)', () => {
+    const text = `Check it out on DISBOARD.\n\nReminder set for <t:${T + 7200}:F> (<t:${T + 7200}:R>).`;
+    expect(parseBump(text)).toEqual({ quickAt: null, normalAt: (T + 7200) * 1000, quickLeft: null, quickTotal: null });
+    expect(nextBump(parseBump(text), T * 1000)).toEqual({ at: (T + 7200) * 1000, quick: false, fallback: false });
+  });
 });

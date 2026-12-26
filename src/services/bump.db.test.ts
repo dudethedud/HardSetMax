@@ -94,7 +94,7 @@ describe.skipIf(!url)('bump reminders', () => {
     const b = service();
     await b.load();
     await b.setup(CHANNEL, role);
-    await b.onMessage(done('m4', `Reminder set for <t:${s(clock + 1_800_000)}:F>. A normal bump is possible <t:${s(clock + 7_200_000)}:R>.`));
+    await b.onMessage(done('m4', `Reminder set for <t:${s(clock + 1_800_000)}:F>, when a DISBOARD Pro accelerated bump becomes available. A normal bump is possible <t:${s(clock + 7_200_000)}:R>.`));
     timers = [];
     clock += 3_600_000; // offline past the reminder
     const restarted = service();
@@ -146,5 +146,31 @@ describe.skipIf(!url)('bump reminders', () => {
     expect(sent[1]!.content).toContain('Still time to bump');
     expect(sent[0]!.edits).toEqual([{ components: [] }]); // only the newest keeps its button
     expect(await service().tapBumped('u1')).toMatch(/off/); // a fresh service before load knows nothing
+  });
+
+  it('all quick bumps used: DISBOARD’s 2-hour time is a normal bump, and taps can’t pull it earlier', async () => {
+    const b = service();
+    await b.load();
+    await b.setup(CHANNEL, null);
+    await b.remindNow();
+    // The real 8:28 message: no "accelerated", no "of 12 left", just the reminder time.
+    await b.onMessage(done('m7', `Check it out on DISBOARD.\n\nReminder set for <t:${s(clock + 7_200_000)}:F> (<t:${s(clock + 7_200_000)}:R>).`));
+    expect(timers.at(-1)!.ms).toBe(7_200_000);
+    expect(b.state.quick).toBe(false);
+    clock += 10 * 60_000;
+    expect(await b.tapBumped('u1')).toMatch(/already confirmed/);
+    expect(timers.at(-1)!.ms).toBe(7_200_000);
+    await fire();
+    expect(sent.at(-1)!.content).toMatch(/Time to bump/);
+    expect(sent.at(-1)!.content).toContain('Only tap **I bumped** if DISBOARD said **bumped this server**');
+  });
+
+  it('status warns when the Message Content intent is off', async () => {
+    const b = service();
+    await b.load();
+    await b.setup(CHANNEL, null);
+    expect(b.status()).not.toMatch(/Message Content/);
+    b.noteCantReadEmbeds();
+    expect(b.status()).toMatch(/turn on \*\*Message Content Intent\*\*/);
   });
 });

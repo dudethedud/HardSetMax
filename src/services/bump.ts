@@ -38,8 +38,12 @@ export class BumpService {
   #seen = new Set<string>();
   /** When the last bump was seen or tapped, and the last reminder posted (in memory only). */
   #lastBumpAt = 0;
+  /** When DISBOARD's public "Bump done!" was last read: its times beat any tap. */
+  #lastSeenAt = 0;
   #lastReminder: Message | null = null;
   #lastReminderAt = 0;
+  /** Set at startup when the Message Content intent is off: DISBOARD's embeds arrive empty. */
+  #cantReadEmbeds = false;
 
   constructor(
     private readonly client: Client,
@@ -78,10 +82,18 @@ export class BumpService {
     return '🔕 Bump reminders are off. Turn them on again with `/bump setup`.';
   }
 
+  /** Startup: the Message Content intent is off, so DISBOARD's "Bump done!" can't be read. */
+  noteCantReadEmbeds(): void {
+    this.#cantReadEmbeds = true;
+  }
+
   status(): string {
     const s = this.#state;
     if (!s.channelId) return '🔕 Bump reminders are off. Set them up with `/bump setup`.';
-    const lines = [`**Channel:** <#${s.channelId}>`, `**Ping:** ${s.pingRoleId ? `<@&${s.pingRoleId}>` : 'nobody'}`];
+    const lines = [
+      ...(this.#cantReadEmbeds
+        ? ['⚠️ **Carter can’t read DISBOARD’s messages:** turn on **Message Content Intent** (Developer Portal → your bot → Bot), then restart Carter. Until then only the “I bumped” button works.', '']
+        : []),`**Channel:** <#${s.channelId}>`, `**Ping:** ${s.pingRoleId ? `<@&${s.pingRoleId}>` : 'nobody'}`];
     if (s.nextAt === null) lines.push('**Next reminder:** none yet: it starts at the next bump Carter sees, a tap on "✅ I bumped", or `/bump now`');
     else lines.push(`**Next reminder:** <t:${Math.floor(s.nextAt / 1000)}:R> (${s.quick ? '⚡ quick bump' : 'normal bump'})`);
     if (s.quickLeft !== null) lines.push(`**Quick bumps left:** ${s.quickLeft}${s.quickTotal !== null ? ` of ${s.quickTotal}` : ''}`);
@@ -92,7 +104,10 @@ export class BumpService {
   async onMessage(msg: BumpMessage): Promise<boolean> {
     if (msg.guildId !== this.guildId || msg.authorId !== DISBOARD_BOT_ID || this.#seen.has(msg.id)) return false;
     const embed = msg.embeds[0];
-    if (!embed || !isBumpDone(embed.title, embed.description)) return false;
+    const bumpDone = !!embed && isBumpDone(embed.title, embed.description);
+    // To check Carter sees DISBOARD at all (never the text itself).
+    this.log.info({ messageId: msg.id, embeds: msg.embeds.length, hasText: !!(embed?.title || embed?.description), bumpDone }, 'bump: DISBOARD message seen');
+    if (!embed || !bumpDone) return false;
     this.#seen.add(msg.id);
     if (this.#seen.size > 50) this.#seen = new Set([msg.id]);
     const text = [embed.description ?? '', ...(embed.fields ?? []).map((f) => `${f.name}\n${f.value}`)].join('\n');
@@ -102,6 +117,7 @@ export class BumpService {
     await this.#save({ nextAt: next.at, quick: next.quick, quickLeft: info.quickLeft ?? (next.quick ? this.#state.quickLeft : null), quickTotal: info.quickTotal ?? (next.quick ? this.#state.quickTotal : null) });
     this.log.info({ nextAt: new Date(next.at).toISOString(), quick: next.quick, quickLeft: info.quickLeft }, 'bump seen; reminder set');
     this.#lastBumpAt = this.now();
+    this.#lastSeenAt = this.#lastBumpAt;
     this.#arm();
     await this.#lastReminder?.edit({ components: [] }).catch(() => undefined);
     return true;
@@ -117,6 +133,10 @@ export class BumpService {
     const now = this.now();
     if (now - this.#lastBumpAt < TAP_DEDUPE_MS && this.#state.nextAt !== null) {
       return `✅ Already noted, thanks! Next reminder <t:${Math.floor(this.#state.nextAt / 1000)}:R>.`;
+    }
+    // DISBOARD's own "Bump done!" since the last reminder already gave the real time.
+    if (this.#lastSeenAt > 0 && this.#lastSeenAt >= this.#lastReminderAt && this.#state.nextAt !== null && this.#state.nextAt > now) {
+      return `✅ DISBOARD already confirmed the last bump. Next one <t:${Math.floor(this.#state.nextAt / 1000)}:R>.`;
     }
     const next = nextAfterButton(this.#state.quickLeft, now);
     await this.#save({ nextAt: next.at, quick: next.quick });
@@ -164,7 +184,7 @@ export class BumpService {
     // Only the newest reminder keeps its button.
     await this.#lastReminder?.edit({ components: [] }).catch(() => undefined);
     this.#lastReminder = await channel.send({
-      content: `${s.pingRoleId ? `<@&${s.pingRoleId}> ` : ''}${what} Use </bump:${DISBOARD_BUMP_COMMAND_ID}> to bump the server, then tap **I bumped** if Carter doesn’t see DISBOARD’s “Bump done!”.`,
+      content: `${s.pingRoleId ? `<@&${s.pingRoleId}> ` : ''}${what} Use </bump:${DISBOARD_BUMP_COMMAND_ID}> to bump the server.\n-# Only tap **I bumped** if DISBOARD said **bumped this server**. If it said to wait, don’t tap: the bump didn’t happen.`,
       components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)],
       allowedMentions: { parse: [], roles: s.pingRoleId ? [s.pingRoleId] : [] },
     });

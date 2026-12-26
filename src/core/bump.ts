@@ -50,9 +50,13 @@ function timestampAfter(text: string, marker: RegExp): number | null {
  */
 export function parseBump(text: string): BumpInfo {
   const left = /\((\d+)\s+of\s+(\d+)\s+left\)/i.exec(text);
+  // "Reminder set for <t>" is a quick bump only when DISBOARD says so ("…accelerated bump
+  // becomes available"). With every quick bump used it's just the normal 2-hour time.
+  const reminderAt = timestampAfter(text, /reminder set for/i);
+  const accelerated = /accelerated bump becomes available/i.test(text);
   return {
-    quickAt: timestampAfter(text, /reminder set for/i),
-    normalAt: timestampAfter(text, /normal bump is possible/i),
+    quickAt: accelerated ? reminderAt : null,
+    normalAt: timestampAfter(text, /normal bump is possible/i) ?? (accelerated ? null : reminderAt),
     quickLeft: left ? Number(left[1]) : null,
     quickTotal: left ? Number(left[2]) : null,
   };
