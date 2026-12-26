@@ -213,12 +213,19 @@ export class ColourMenuService {
     return { components: [...gallery, box], files: banner ? [banner] : [], flags: MessageFlags.IsComponentsV2 };
   }
 
-  /** Posts every menu in `channel` in order, editing ones already there. `fresh` reposts them all. */
-  async post(channel: SendableChannels & { id: string }, fresh: boolean): Promise<string> {
+  /**
+   * Posts every menu in `channel` in order, editing ones already there; `fresh` reposts them.
+   * With `menuId`, only that menu: the others stay where they are. A menu posted in another
+   * channel moves (its old message is deleted).
+   */
+  async post(channel: SendableChannels & { id: string }, fresh: boolean, menuId?: number): Promise<string> {
     const guild = this.#guild();
     if (!guild) return '❌ The bot is not in the server.';
-    const menus = await this.menus();
-    if (!menus.length) return '❌ No menus yet. Make one with `/colours menu create`.';
+    const all = await this.menus();
+    if (!all.length) return '❌ No menus yet. Make one with `/colours menu create`.';
+    const menus = menuId === undefined ? all : all.filter((m) => m.id === menuId);
+    if (!menus.length) return '❌ That menu no longer exists.';
+    const moved = menus.filter((m) => m.messageId && m.channelId && m.channelId !== channel.id).map((m) => `**${m.title}** (from <#${m.channelId}>)`);
     if (fresh) for (const m of menus) await this.#deleteMessage(m);
     let posted = 0;
     let edited = 0;
@@ -235,7 +242,8 @@ export class ColourMenuService {
       await this.db.colourMenu.update({ where: { id: menu.id }, data: { channelId: channel.id, messageId: sent.id } });
       posted++;
     }
-    return `✅ Menus in <#${channel.id}>: ${posted} posted, ${edited} updated.`;
+    const what = menuId === undefined ? 'Menus' : `**${menus[0]!.title}**`;
+    return `✅ ${what} in <#${channel.id}>: ${posted} posted, ${edited} updated.${moved.length ? ` Moved here: ${moved.join(', ')}.` : ''}`;
   }
 
   /** Re-renders a menu's message in place, if it's posted. Returns a note for the reply. */

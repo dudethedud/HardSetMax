@@ -277,6 +277,22 @@ describe.skipIf(!url)('colour menus', () => {
     expect(t.messages.get('m1')!.deleted).toBe(true);
   });
 
+  it('menu: posts just one menu elsewhere and leaves the others where they are', async () => {
+    const t = setup();
+    const m = await withMenus(t);
+    await t.service.post(t.channel(CHANNEL) as never, false);
+    const OTHER = '900000000000000042';
+    expect(await t.service.post(t.channel(OTHER) as never, false, m.golds)).toMatch(/Golds\/Browns\*\* in <#900000000000000042>: 1 posted, 0 updated\. Moved here: \*\*Golds\/Browns\*\* \(from <#900000000000000041>\)/);
+    const after = await t.service.menus();
+    expect(after.find((x) => x.id === m.pinks)!.channelId).toBe(CHANNEL);
+    expect(after.find((x) => x.id === m.golds)!.channelId).toBe(OTHER);
+    // Only the moved menu's old message was deleted.
+    expect([...t.messages.values()].filter((x) => x.deleted)).toHaveLength(1);
+    // Posting the same menu there again edits it in place.
+    expect(await t.service.post(t.channel(OTHER) as never, false, m.golds)).toMatch(/0 posted, 1 updated/);
+    expect(await t.service.post(t.channel(CHANNEL) as never, false, 9999)).toMatch(/no longer exists/);
+  });
+
   it('summaries (autocomplete, list) never load banners', async () => {
     const t = setup();
     await t.service.createMenu('Pinks', '🍓', { name: 'banner.gif', data: Buffer.alloc(1024 * 1024, 7) });
