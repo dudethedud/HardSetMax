@@ -15,7 +15,7 @@ Discord bot for one server: reppers (members wearing the server tag or `.gg/femb
 - **Check-in DMs:** keep the limits (SPEC §9): once a day, at most 20 per run, a random 5–10 minutes apart, stop on any rate limit or error, one per member per 14 days and one until they're active again, and only when a scheduled event is coming up.
 - **The bot never creates, edits or deletes roles**, with one owner-approved exception: staff colour roles (SPEC §13), one per staff member, always created with **no permissions**, placed right below the staff role and deleted when they stop being staff (10-minute grace, mass-removal brake) or leave. Otherwise it only gives and takes roles admins chose: colour roles in menus, the Donor and tier roles, and the repping role (SPEC §12, for the server tag or `.gg/femboii` status). Roles with moderator/admin permissions, roles above the bot and bot-managed roles can never be handed out (`services/roleSafety.ts`).
 - **Repping:** instant on presence/member events (never polling), offline members keep their rep, removal only after the 10-minute grace and never past the mass-removal brake, the welcome guide at most once every 30 days (SPEC §12).
-- **Never store message content** or statuses. Check-ins store only when members last talked (a timestamp). For donations: never store donor emails or Ko-fi messages, and never handle payments (Ko-fi does).
+- **Never store message content** or statuses. The Message Content intent is only for bump reminders (SPEC §14): Carter reads only DISBOARD's messages and stores only the next bump time. Check-ins store only when members last talked (a timestamp). For donations: never store donor emails or Ko-fi messages, and never handle payments (Ko-fi does).
 - **Ko-fi webhooks are verified** with the verification token (constant-time) and saved once per Ko-fi `message_id`.
 - **Only one copy of the bot connects to Discord at a time** (`gateway-leader` advisory lock).
 - **Dropdowns use fixed IDs and a global handler**, so they work after restarts. Defer before slow work.
@@ -33,7 +33,7 @@ TypeScript (strict), Node 22+, discord.js v14, Prisma + PostgreSQL (Supabase), V
 src/
   core/        pure rules + tests (colours, access, banner checks)
   discord/     client, commands/, interactions
-  services/    colour menus, donations, Ko-fi webhook server, rep (repping role), staff roles (staff colour roles), check-ins, dm (the check-in DM helper), member list, banner download, gateway-leader, shutdown
+  services/    colour menus, donations, Ko-fi webhook server, rep (repping role), staff roles (staff colour roles), bump (DISBOARD bump reminders), check-ins, dm (the check-in DM helper), member list, banner download, gateway-leader, shutdown
   db/          prisma client, connection, migrate (applies migrations without the Prisma CLI)
   deploy.ts    entry of the one-file bundle: migrate, then start
   cli/         register-commands

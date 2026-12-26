@@ -1,0 +1,138 @@
+// Bump reminders (docs/SPEC.md §14). When someone bumps with DISBOARD, its public
+// "Bump done!" reply says when the next quick (DISBOARD Pro, 30 min) and normal (2 h)
+// bumps open. Carter reads those times and posts a reminder when the earliest one
+// opens. Only the next reminder time is stored, never message text. DISBOARD's
+// "please wait" replies are ephemeral, so Carter only ever sees successful bumps.
+import type { Client, Role } from 'discord.js';
+import type { Logger } from 'pino';
+import { DISBOARD_BOT_ID, DISBOARD_BUMP_COMMAND_ID, isBumpDone, nextBump, parseBump } from '../core/bump.js';
+import type { Db } from '../db/prisma.js';
+
+/** The bits of a message Carter looks at: whether it's DISBOARD's and its embeds. */
+export interface BumpMessage {
+  id: string;
+  guildId: string | null | undefined;
+  authorId: string | undefined;
+  embeds: readonly { title?: string | null; description?: string | null; fields?: readonly { name: string; value: string }[] }[];
+}
+
+interface State {
+  channelId: string | null;
+  pingRoleId: string | null;
+  nextAt: number | null;
+  quick: boolean;
+  quickLeft: number | null;
+  quickTotal: number | null;
+}
+
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+export class BumpService {
+  #state: State = { channelId: null, pingRoleId: null, nextAt: null, quick: false, quickLeft: null, quickTotal: null };
+  #timer: NodeJS.Timeout | null = null;
+  /** DISBOARD may send the reply and then edit it: count each message once. */
+  #seen = new Set<string>();
+
+  constructor(
+    private readonly client: Client,
+    private readonly guildId: string,
+    private readonly db: Db,
+    private readonly log: Logger,
+    private readonly now: () => number = Date.now,
+    private readonly later: (fn: () => void, ms: number) => NodeJS.Timeout | null = (fn, ms) => setTimeout(fn, ms).unref(),
+  ) {}
+
+  get state(): Readonly<State> {
+    return this.#state;
+  }
+
+  async load(): Promise<void> {
+    const row = await this.db.bumpSettings.findUnique({ where: { guildId: this.guildId } });
+    if (row) this.#state = { channelId: row.channelId, pingRoleId: row.pingRoleId, nextAt: row.nextAt?.getTime() ?? null, quick: row.quick, quickLeft: row.quickLeft, quickTotal: row.quickTotal };
+    this.#arm();
+  }
+
+  stop(): void {
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+  }
+
+  async setup(channelId: string, role: Role | null): Promise<string> {
+    if (role && role.id === role.guild.id) return '❌ Pick a role to ping, not @everyone.';
+    await this.#save({ channelId, pingRoleId: role?.id ?? null });
+    this.#arm();
+    return `✅ Bump reminders go in <#${channelId}>${role ? `, pinging ${role.toString()}` : ' (no ping)'}. The next one is set when someone bumps with DISBOARD.`;
+  }
+
+  async off(): Promise<string> {
+    await this.#save({ channelId: null, nextAt: null });
+    this.stop();
+    return '🔕 Bump reminders are off. Turn them on again with `/bump setup`.';
+  }
+
+  status(): string {
+    const s = this.#state;
+    if (!s.channelId) return '🔕 Bump reminders are off. Set them up with `/bump setup`.';
+    const lines = [`**Channel:** <#${s.channelId}>`, `**Ping:** ${s.pingRoleId ? `<@&${s.pingRoleId}>` : 'nobody'}`];
+    if (s.nextAt === null) lines.push('**Next reminder:** none yet (set when someone bumps, or already sent: bump now!)');
+    else lines.push(`**Next reminder:** <t:${Math.floor(s.nextAt / 1000)}:R> (${s.quick ? '⚡ quick bump' : 'normal bump'})`);
+    if (s.quickLeft !== null) lines.push(`**Quick bumps left:** ${s.quickLeft}${s.quickTotal !== null ? ` of ${s.quickTotal}` : ''}`);
+    return lines.join('\n');
+  }
+
+  /** Any new or edited message: only DISBOARD's "Bump done!" replies matter. */
+  async onMessage(msg: BumpMessage): Promise<boolean> {
+    if (msg.guildId !== this.guildId || msg.authorId !== DISBOARD_BOT_ID || this.#seen.has(msg.id)) return false;
+    const embed = msg.embeds[0];
+    if (!embed || !isBumpDone(embed.title, embed.description)) return false;
+    this.#seen.add(msg.id);
+    if (this.#seen.size > 50) this.#seen = new Set([msg.id]);
+    const text = [embed.description ?? '', ...(embed.fields ?? []).map((f) => `${f.name}\n${f.value}`)].join('\n');
+    const info = parseBump(text);
+    const next = nextBump(info, this.now());
+    if (next.fallback) this.log.warn('bump: couldn’t read the next bump time from DISBOARD’s message; reminding in 2 hours');
+    await this.#save({ nextAt: next.at, quick: next.quick, quickLeft: info.quickLeft ?? (next.quick ? this.#state.quickLeft : null), quickTotal: info.quickTotal ?? (next.quick ? this.#state.quickTotal : null) });
+    this.log.info({ nextAt: new Date(next.at).toISOString(), quick: next.quick, quickLeft: info.quickLeft }, 'bump seen; reminder set');
+    this.#arm();
+    return true;
+  }
+
+  #arm(): void {
+    this.stop();
+    const { nextAt, channelId } = this.#state;
+    if (nextAt === null || !channelId) return;
+    const wait = Math.max(0, nextAt - this.now());
+    this.#timer = this.later(() => void this.#fire().catch((err: unknown) => this.log.error({ err }, 'bump reminder failed')), Math.min(wait, MAX_TIMER_MS));
+  }
+
+  async #fire(): Promise<void> {
+    const s = this.#state;
+    if (s.nextAt === null || !s.channelId) return;
+    if (s.nextAt > this.now()) return this.#arm(); // a very long wait, re-armed in parts
+    await this.#save({ nextAt: null });
+    const channel = await this.client.channels.fetch(s.channelId).catch(() => null);
+    if (!channel?.isSendable()) {
+      this.log.warn({ channelId: s.channelId }, 'bump reminder: can’t post in the channel');
+      return;
+    }
+    const left = s.quickLeft !== null ? ` (${s.quickLeft}${s.quickTotal !== null ? ` of ${s.quickTotal}` : ''} quick bumps left)` : '';
+    const what = s.quick ? `⚡ **Quick bump ready!**${left}` : '🔔 **Time to bump!**';
+    await channel.send({
+      content: `${s.pingRoleId ? `<@&${s.pingRoleId}> ` : ''}${what} Use </bump:${DISBOARD_BUMP_COMMAND_ID}> to bump the server.`,
+      allowedMentions: { parse: [], roles: s.pingRoleId ? [s.pingRoleId] : [] },
+    });
+  }
+
+  async #save(change: Partial<State>): Promise<void> {
+    this.#state = { ...this.#state, ...change };
+    const data = {
+      ...('channelId' in change ? { channelId: change.channelId } : {}),
+      ...('pingRoleId' in change ? { pingRoleId: change.pingRoleId } : {}),
+      ...('nextAt' in change ? { nextAt: change.nextAt === null || change.nextAt === undefined ? null : new Date(change.nextAt) } : {}),
+      ...('quick' in change ? { quick: change.quick } : {}),
+      ...('quickLeft' in change ? { quickLeft: change.quickLeft } : {}),
+      ...('quickTotal' in change ? { quickTotal: change.quickTotal } : {}),
+    };
+    await this.db.bumpSettings.upsert({ where: { guildId: this.guildId }, create: { guildId: this.guildId, ...data }, update: data });
+  }
+}
