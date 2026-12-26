@@ -76,8 +76,9 @@ export const coloursCommand = defineCommand({
       .addSubcommand((s) =>
         s
           .setName('post')
-          .setDescription('Post or update all menus in a channel, in order')
+          .setDescription('Post or update menus in a channel (all of them, or just one with menu:)')
           .addChannelOption((o) => o.setName('channel').setDescription('e.g. #tag-donor-colours').addChannelTypes(ChannelType.GuildText).setRequired(true))
+          .addIntegerOption((o) => o.setName('menu').setDescription('Only this menu (the others stay where they are)').setAutocomplete(true))
           .addBooleanOption((o) => o.setName('fresh').setDescription('Delete and repost them all (to change their order)')),
       )
       .addSubcommand((s) =>
@@ -152,7 +153,7 @@ export const coloursCommand = defineCommand({
 
     if (sub === 'post') {
       const channel = interaction.options.getChannel('channel', true, [ChannelType.GuildText]);
-      return void (await reply(await ctx.colours.post(channel, interaction.options.getBoolean('fresh') ?? false)));
+      return void (await reply(await ctx.colours.post(channel, interaction.options.getBoolean('fresh') ?? false, interaction.options.getInteger('menu') ?? undefined)));
     }
     if (sub === 'log-channel') return void (await reply(await ctx.colours.setLogChannel(interaction.options.getChannel('channel')?.id ?? null)));
   },
