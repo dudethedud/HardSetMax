@@ -3,9 +3,9 @@
 // bumps open. Carter reads those times and posts a reminder when the earliest one
 // opens. Only the next reminder time is stored, never message text. DISBOARD's
 // "please wait" replies are ephemeral, so Carter only ever sees successful bumps.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Client, type Message, type Role } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, type Client, type Message, type Role } from 'discord.js';
 import type { Logger } from 'pino';
-import { DISBOARD_BOT_ID, DISBOARD_BUMP_COMMAND_ID, isBumpDone, nextAfterButton, nextBump, NORMAL_BUMP_MS, parseBump } from '../core/bump.js';
+import { DISBOARD_BOT_ID, DISBOARD_BUMP_COMMAND_ID, isBumpDone, nextAfterButton, nextBump, NORMAL_BUMP_MS, parseBump, QUICK_BUMP_MS } from '../core/bump.js';
 import type { Db } from '../db/prisma.js';
 
 /** The bits of a message Carter looks at: whether it's DISBOARD's and its embeds. */
@@ -28,6 +28,29 @@ interface State {
 const MAX_TIMER_MS = 2 ** 31 - 1;
 /** The "✅ I bumped" button on reminders (fixed ID, handled globally so it works after restarts). */
 export const BUMP_DONE_BUTTON_ID = 'bump:done';
+/** The "how many quick bumps are left?" dropdown shown after a tap (fixed ID, global handler). */
+export const BUMP_LEFT_SELECT_ID = 'bump:left';
+/** DISBOARD Pro gives 12 quick (accelerated) bumps. */
+export const QUICK_BUMPS_TOTAL = 12;
+
+/** Private reply to a tap: text, plus the "how many left?" dropdown when the tap counted. */
+export interface TapReply {
+  content: string;
+  components: ActionRowBuilder<StringSelectMenuBuilder>[];
+}
+
+function leftDropdown(): ActionRowBuilder<StringSelectMenuBuilder> {
+  const select = new StringSelectMenuBuilder()
+    .setCustomId(BUMP_LEFT_SELECT_ID)
+    .setPlaceholder('How many quick bumps are left?')
+    .addOptions(
+      ...Array.from({ length: QUICK_BUMPS_TOTAL + 1 }, (_, i) => QUICK_BUMPS_TOTAL - i).map((n) =>
+        new StringSelectMenuOptionBuilder().setLabel(n === 0 ? '0 left (all used)' : `${n} of ${QUICK_BUMPS_TOTAL} left`).setValue(String(n)),
+      ),
+      new StringSelectMenuOptionBuilder().setLabel('It didn’t say').setValue('unknown'),
+    );
+  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select);
+}
 /** Taps within this long of the last bump (seen or tapped) count as the same bump. */
 const TAP_DEDUPE_MS = 5 * 60 * 1000;
 
@@ -128,15 +151,22 @@ export class BumpService {
    * reminder in 30 minutes (2 hours once no quick bumps are known to be left). A public
    * "Bump done!" still wins, since it has DISBOARD's exact times. Returns the private reply.
    */
-  async tapBumped(userId: string): Promise<string> {
-    if (!this.#state.channelId) return '🔕 Bump reminders are off.';
+  async tapBumped(userId: string): Promise<TapReply> {
+    const text = await this.#tap(userId);
+    // Only a tap that counted asks how many quick bumps are left.
+    return { content: text.counted ? `${text.content}\n\nHow many quick bumps are left? It's in DISBOARD's message: *Used 1 accelerated bump (**5 of 12 left**)*.` : text.content, components: text.counted ? [leftDropdown()] : [] };
+  }
+
+  async #tap(userId: string): Promise<{ content: string; counted: boolean }> {
+    const no = (content: string) => ({ content, counted: false });
+    if (!this.#state.channelId) return no('🔕 Bump reminders are off.');
     const now = this.now();
     if (now - this.#lastBumpAt < TAP_DEDUPE_MS && this.#state.nextAt !== null) {
-      return `✅ Already noted, thanks! Next reminder <t:${Math.floor(this.#state.nextAt / 1000)}:R>.`;
+      return no(`✅ Already noted, thanks! Next reminder <t:${Math.floor(this.#state.nextAt / 1000)}:R>.`);
     }
     // DISBOARD's own "Bump done!" since the last reminder already gave the real time.
     if (this.#lastSeenAt > 0 && this.#lastSeenAt >= this.#lastReminderAt && this.#state.nextAt !== null && this.#state.nextAt > now) {
-      return `✅ DISBOARD already confirmed the last bump. Next one <t:${Math.floor(this.#state.nextAt / 1000)}:R>.`;
+      return no(`✅ DISBOARD already confirmed the last bump. Next one <t:${Math.floor(this.#state.nextAt / 1000)}:R>.`);
     }
     const next = nextAfterButton(this.#state.quickLeft, now);
     await this.#save({ nextAt: next.at, quick: next.quick });
@@ -144,7 +174,39 @@ export class BumpService {
     this.log.info({ userId, nextAt: new Date(next.at).toISOString() }, 'bump: "I bumped" tapped; reminder set');
     this.#arm();
     await this.#lastReminder?.edit({ components: [] }).catch(() => undefined);
-    return `✅ Thanks for bumping! Next reminder <t:${Math.floor(next.at / 1000)}:R>${next.quick ? ' (⚡ quick bump)' : ''}.`;
+    return { content: `✅ Thanks for bumping! Next reminder <t:${Math.floor(next.at / 1000)}:R>${next.quick ? ' (⚡ quick bump)' : ''}.`, counted: true };
+  }
+
+  /**
+   * How many quick bumps are left, typed in by a person: from the dropdown after a tap
+   * (`by: 'member'`) or `/bump quick-left` (`by: 'admin'`). 0 switches the pending reminder
+   * to the normal 2 hours. A member's answer doesn't override DISBOARD's own public count
+   * for the same bump; an admin's always does. `null` ("it didn't say") changes nothing.
+   */
+  async setQuickLeft(left: number | null, by: 'member' | 'admin'): Promise<string> {
+    if (left === null) return '👍 OK, the reminder stays as it is.';
+    if (!Number.isInteger(left) || left < 0 || left > QUICK_BUMPS_TOTAL) return `❌ Pick a number from 0 to ${QUICK_BUMPS_TOTAL}.`;
+    if (by === 'member' && this.#lastSeenAt > 0 && this.#lastSeenAt >= this.#lastBumpAt && this.#state.quickLeft !== null) {
+      return `✅ DISBOARD already said: ${this.#state.quickLeft} of ${this.#state.quickTotal ?? QUICK_BUMPS_TOTAL} left.`;
+    }
+    const change: Partial<State> = { quickLeft: left, quickTotal: this.#state.quickTotal ?? QUICK_BUMPS_TOTAL };
+    let note = '';
+    if (left === 0 && this.#state.quick && this.#state.nextAt !== null) {
+      // No quick bumps left: the next one is the normal 2 hours after the last bump.
+      const from = this.#lastBumpAt || this.now();
+      change.nextAt = Math.max(this.#state.nextAt, from + NORMAL_BUMP_MS);
+      change.quick = false;
+      note = ` Next reminder <t:${Math.floor(change.nextAt / 1000)}:R> (normal bump).`;
+    } else if (left > 0 && !this.#state.quick && this.#lastBumpAt > 0 && this.#lastBumpAt > this.#lastSeenAt && this.#state.nextAt !== null) {
+      // Quick bumps came back (one returns every few hours) after a tapped bump: 30 minutes.
+      change.nextAt = Math.max(this.now(), this.#lastBumpAt + QUICK_BUMP_MS);
+      change.quick = true;
+      note = ` Next reminder <t:${Math.floor(change.nextAt / 1000)}:R> (⚡ quick bump).`;
+    }
+    await this.#save(change);
+    if (change.nextAt !== undefined) this.#arm();
+    this.log.info({ left, by }, 'bump: quick bumps left set by hand');
+    return `✅ Saved: ${left} of ${change.quickTotal} quick bumps left.${note}`;
   }
 
   /** /bump now: post a reminder straight away (e.g. to get things going). */

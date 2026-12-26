@@ -15,6 +15,12 @@ export const bumpCommand = defineCommand({
           .addChannelOption((o) => o.setName('channel').setDescription('e.g. #bump').addChannelTypes(ChannelType.GuildText).setRequired(true))
           .addRoleOption((o) => o.setName('role').setDescription('Role to ping (leave out for no ping)')),
       )
+      .addSubcommand((s) =>
+        s
+          .setName('quick-left')
+          .setDescription('Set how many DISBOARD Pro quick bumps are left (0 = all used)')
+          .addIntegerOption((o) => o.setName('count').setDescription('Quick bumps left, from DISBOARD’s message').setMinValue(0).setMaxValue(12).setRequired(true)),
+      )
       .addSubcommand((s) => s.setName('now').setDescription('Post a bump reminder right now'))
       .addSubcommand((s) => s.setName('status').setDescription('The next reminder and quick bumps left'))
       .addSubcommand((s) => s.setName('off').setDescription('Stop bump reminders')),
@@ -26,6 +32,7 @@ export const bumpCommand = defineCommand({
       return void (await reply(await ctx.bump.setup(channel.id, interaction.options.getRole('role'))));
     }
     if (sub === 'off') return void (await reply(await ctx.bump.off()));
+    if (sub === 'quick-left') return void (await reply(await ctx.bump.setQuickLeft(interaction.options.getInteger('count', true), 'admin')));
     if (sub === 'now') return void (await reply(await ctx.bump.remindNow()));
     return void (await reply(ctx.bump.status()));
   },

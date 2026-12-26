@@ -120,18 +120,18 @@ describe.skipIf(!url)('bump reminders', () => {
     await b.setup(CHANNEL, role);
     expect(await b.remindNow()).toMatch(/Reminder posted/);
     expect(sent).toHaveLength(1);
-    expect(await b.tapBumped('u1')).toMatch(/Thanks for bumping!.*quick bump/);
+    expect((await b.tapBumped('u1')).content).toMatch(/Thanks for bumping!.*quick bump/);
     expect(timers.at(-1)!.ms).toBe(30 * 60_000);
     expect(sent[0]!.edits).toEqual([{ components: [] }]);
     // A second tap right after is the same bump.
-    expect(await b.tapBumped('u2')).toMatch(/Already noted/);
+    expect((await b.tapBumped('u2')).content).toMatch(/Already noted/);
     expect(timers.at(-1)!.ms).toBe(30 * 60_000);
     await fire();
     expect(sent[1]!.content).toContain('Quick bump ready');
     // A public "Bump done!" saying 0 left, then a tap later: 2 hours.
     await b.onMessage(done('m6', `Used 1 accelerated bump (0 of 12 left). A normal bump is possible <t:${s(clock + 7_200_000)}:R>.`));
     clock += 10 * 60_000;
-    expect(await b.tapBumped('u1')).not.toMatch(/quick/);
+    expect((await b.tapBumped('u1')).content).not.toMatch(/quick/);
     expect(timers.at(-1)!.ms).toBe(7_200_000);
   });
 
@@ -145,7 +145,7 @@ describe.skipIf(!url)('bump reminders', () => {
     expect(sent).toHaveLength(2);
     expect(sent[1]!.content).toContain('Still time to bump');
     expect(sent[0]!.edits).toEqual([{ components: [] }]); // only the newest keeps its button
-    expect(await service().tapBumped('u1')).toMatch(/off/); // a fresh service before load knows nothing
+    expect((await service().tapBumped('u1')).content).toMatch(/off/); // a fresh service before load knows nothing
   });
 
   it('all quick bumps used: DISBOARD’s 2-hour time is a normal bump, and taps can’t pull it earlier', async () => {
@@ -158,7 +158,7 @@ describe.skipIf(!url)('bump reminders', () => {
     expect(timers.at(-1)!.ms).toBe(7_200_000);
     expect(b.state.quick).toBe(false);
     clock += 10 * 60_000;
-    expect(await b.tapBumped('u1')).toMatch(/already confirmed/);
+    expect((await b.tapBumped('u1')).content).toMatch(/already confirmed/);
     expect(timers.at(-1)!.ms).toBe(7_200_000);
     await fire();
     expect(sent.at(-1)!.content).toMatch(/Time to bump/);
@@ -172,5 +172,31 @@ describe.skipIf(!url)('bump reminders', () => {
     expect(b.status()).not.toMatch(/Message Content/);
     b.noteCantReadEmbeds();
     expect(b.status()).toMatch(/turn on \*\*Message Content Intent\*\*/);
+  });
+
+  it('the dropdown after a tap: 0 left switches to 2 hours, a number comes back to 30 minutes, DISBOARD’s own count wins', async () => {
+    const b = service();
+    await b.load();
+    await b.setup(CHANNEL, null);
+    await b.remindNow();
+    const tap = await b.tapBumped('u1');
+    expect(tap.components).toHaveLength(1); // the dropdown
+    expect(timers.at(-1)!.ms).toBe(30 * 60_000);
+    // "0 left": the pending reminder becomes the normal 2 hours after the bump.
+    expect(await b.setQuickLeft(0, 'member')).toMatch(/0 of 12 .*normal bump/);
+    expect(timers.at(-1)!.ms).toBe(7_200_000);
+    expect(b.status()).toMatch(/0 of 12/);
+    // Later someone says one came back: 30 minutes after the bump (or now, if that's passed).
+    expect(await b.setQuickLeft(1, 'member')).toMatch(/1 of 12 .*quick bump/);
+    expect(b.state.quick).toBe(true);
+    expect(await b.setQuickLeft(null, 'member')).toMatch(/stays/);
+    // A second tap right after doesn't ask again.
+    expect((await b.tapBumped('u2')).components).toHaveLength(0);
+    // DISBOARD's public count for the bump wins over a member's answer; an admin can still set it.
+    clock += 40 * 60_000;
+    await b.onMessage(done('m8', `Used 1 accelerated bump (6 of 12 left). Reminder set for <t:${s(clock + 1_800_000)}:F>, when a DISBOARD Pro accelerated bump becomes available.`));
+    expect(await b.setQuickLeft(2, 'member')).toMatch(/DISBOARD already said: 6 of 12/);
+    expect(await b.setQuickLeft(2, 'admin')).toMatch(/Saved: 2 of 12/);
+    expect(await b.setQuickLeft(13, 'admin')).toMatch(/0 to 12/);
   });
 });
