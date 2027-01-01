@@ -1,21 +1,89 @@
 // Removing an emoji's white background (docs/SPEC.md §15), on raw RGBA pixels.
 // Only white that touches the edge of the picture is removed (a flood fill from the
 // border), so white inside an outline, like a white cat's body, stays. Small gaps in
-// the outline count as closed, so the fill doesn't leak inside through them. The light
-// pixels along the cut are faded rather than left as a white halo.
+// the outline count as closed, so the fill doesn't leak inside through them. Edge
+// pixels get their white taken out (colour to alpha) rather than leaving a pale rim.
 
 /** How close to pure white a pixel must be to count as background (each of R, G, B). */
 export const WHITE_MIN = 235;
-/** Edge pixels at least this light are faded in proportion to how light they are. */
-const FRINGE_MIN = 180;
 
-/** Gaps in an outline up to about twice this many pixels wide count as closed. */
-export function gapSize(width: number, height: number): number {
-  return Math.max(3, Math.round(Math.min(width, height) / 32));
+/** The gap sizes tried: from 3 px up to about a sixteenth of the picture. */
+export function gapRange(width: number, height: number): { min: number; max: number } {
+  return { min: 3, max: Math.max(3, Math.round(Math.min(width, height) / 16)) };
+}
+
+/**
+ * Picks how big a gap in an outline to treat as closed, per picture. Tries each size
+ * from small to big and keeps the smallest one that no slightly bigger size (up to 3 px
+ * more) beats by removing at least 10% less: removing much less means the smaller gap
+ * was leaking into the drawing. Removing more with a bigger gap is never preferred.
+ */
+export function chooseGap(rgba: Uint8Array, width: number, height: number): number {
+  const { min, max } = gapRange(width, height);
+  const counts = new Map<number, number>();
+  const cleared = (g: number) => {
+    let n = counts.get(g);
+    if (n === undefined) counts.set(g, (n = countOf(backgroundMask(rgba, width, height, g))));
+    return n;
+  };
+  for (let gap = min; gap < max; gap++) {
+    let beaten = false;
+    for (let next = gap + 1; next <= Math.min(max, gap + 3) && !beaten; next++) beaten = cleared(next) < cleared(gap) * 0.9;
+    if (!beaten) return gap;
+  }
+  return max;
+}
+
+function countOf(mask: Uint8Array): number {
+  let n = 0;
+  for (const v of mask) n += v;
+  return n;
 }
 
 /** Clears the white background in place; returns how many pixels became transparent. */
-export function removeWhiteBackground(rgba: Uint8Array, width: number, height: number, gap = gapSize(width, height)): number {
+export function removeWhiteBackground(rgba: Uint8Array, width: number, height: number, gap = chooseGap(rgba, width, height)): number {
+  const total = width * height;
+  const background = backgroundMask(rgba, width, height, gap);
+
+  let cleared = 0;
+  for (let p = 0; p < total; p++) {
+    if (background[p]) {
+      rgba[p * 4 + 3] = 0;
+      cleared++;
+    }
+  }
+  if (cleared === 0) return 0;
+  // Edge pixels right next to the removed background are partly white (anti-aliasing):
+  // take the white out of them ("colour to alpha"), so a pale grey edge pixel becomes a
+  // slightly see-through dark one instead of a pale rim on dark mode.
+  for (let p = 0; p < total; p++) {
+    if (background[p]) continue;
+    const x = p % width;
+    const touches = (x > 0 && background[p - 1]) || (x < width - 1 && background[p + 1]) || (p >= width && background[p - width]) || (p < total - width && background[p + width]);
+    if (touches) unmixWhite(rgba, p);
+  }
+  return cleared;
+}
+
+/** Removes white from one pixel: the least opaque colour that, over white, looks the same. */
+export function unmixWhite(rgba: Uint8Array, p: number): void {
+  const i = p * 4;
+  const r = rgba[i]!, g = rgba[i + 1]!, b = rgba[i + 2]!, a = rgba[i + 3]!;
+  const opacity = (255 - Math.min(r, g, b)) / 255;
+  if (opacity >= 1) return;
+  if (opacity <= 0) {
+    rgba[i + 3] = 0;
+    return;
+  }
+  const unmix = (c: number) => Math.max(0, Math.min(255, Math.round((c - 255 * (1 - opacity)) / opacity)));
+  rgba[i] = unmix(r);
+  rgba[i + 1] = unmix(g);
+  rgba[i + 2] = unmix(b);
+  rgba[i + 3] = Math.round(a * opacity);
+}
+
+/** Which pixels are background (1) for a given gap size; doesn't change the picture. */
+export function backgroundMask(rgba: Uint8Array, width: number, height: number, gap: number): Uint8Array {
   const total = width * height;
   if (rgba.length < total * 4) throw new Error('pixel data too short');
   const isWhite = (p: number) => rgba[p * 4 + 3]! > 0 && rgba[p * 4]! >= WHITE_MIN && rgba[p * 4 + 1]! >= WHITE_MIN && rgba[p * 4 + 2]! >= WHITE_MIN;
@@ -75,24 +143,29 @@ export function removeWhiteBackground(rgba: Uint8Array, width: number, height: n
     for (const p of current) neighbours(p, (q) => push(q, true));
   }
 
-  let cleared = 0;
-  for (let p = 0; p < total; p++) {
-    if (background[p]) {
-      rgba[p * 4 + 3] = 0;
-      cleared++;
+  // 4. White left in tight corners outside the drawing: an area touching the background
+  //    whose every pixel is close to a line is a leftover, not part of the drawing (a
+  //    real white body always has pixels further from its outline).
+  const seen = new Uint8Array(total);
+  for (let start = 0; start < total; start++) {
+    if (seen[start] || background[start] || !isWhite(start)) continue;
+    const area: number[] = [start];
+    seen[start] = 1;
+    let touchesBackground = false;
+    let farFromLines = false;
+    for (let k = 0; k < area.length; k++) {
+      const p = area[k]!;
+      if (!near[p]) farFromLines = true;
+      neighbours(p, (q) => {
+        if (background[q]) touchesBackground = true;
+        else if (!seen[q] && isWhite(q)) {
+          seen[q] = 1;
+          area.push(q);
+        }
+      });
     }
+    if (touchesBackground && !farFromLines) for (const p of area) background[p] = 1;
   }
-  if (cleared === 0) return 0;
-  // Fade light pixels right next to the removed background (anti-aliased edges).
-  for (let p = 0; p < total; p++) {
-    if (background[p]) continue;
-    const x = p % width;
-    const touches = (x > 0 && background[p - 1]) || (x < width - 1 && background[p + 1]) || (p >= width && background[p - width]) || (p < total - width && background[p + width]);
-    if (!touches) continue;
-    const light = Math.min(rgba[p * 4]!, rgba[p * 4 + 1]!, rgba[p * 4 + 2]!);
-    if (light < FRINGE_MIN) continue;
-    const keep = (255 - light) / (255 - FRINGE_MIN);
-    rgba[p * 4 + 3] = Math.round(rgba[p * 4 + 3]! * keep);
-  }
-  return cleared;
+
+  return background;
 }

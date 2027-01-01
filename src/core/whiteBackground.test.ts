@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gapSize, removeWhiteBackground } from './whiteBackground.js';
+import { chooseGap, gapRange, removeWhiteBackground } from './whiteBackground.js';
 
 type RGBA = [number, number, number, number];
 const WHITE: RGBA = [255, 255, 255, 255];
@@ -36,9 +36,9 @@ describe('removeWhiteBackground', () => {
   });
 
   it('does not leak inside through a small gap in the outline', () => {
-    expect(gapSize(96, 96)).toBe(3);
-    expect(gapSize(256, 256)).toBe(8);
-    const img = outlined({ gapPx: 5 });
+    expect(gapRange(96, 96)).toEqual({ min: 3, max: 6 });
+    const img = outlined({ gapPx: 9 });
+    expect(chooseGap(img.rgba, img.size, img.size)).toBeGreaterThanOrEqual(5);
     removeWhiteBackground(img.rgba, img.size, img.size);
     expect(img.alpha(0, 0)).toBe(0);
     expect(img.alpha(48, 48)).toBe(255);
@@ -57,5 +57,17 @@ describe('removeWhiteBackground', () => {
     const img = outlined({ fill: [40, 120, 200, 255] });
     expect(removeWhiteBackground(img.rgba, img.size, img.size)).toBe(0);
     expect(img.alpha(0, 0)).toBe(255);
+  });
+
+  it('keeps the smallest gap when a bigger one changes nothing', () => {
+    const img = outlined();
+    expect(chooseGap(img.rgba, img.size, img.size)).toBe(3);
+  });
+
+  it('takes the white out of anti-aliased edge pixels', async () => {
+    const { unmixWhite } = await import('./whiteBackground.js');
+    const px = new Uint8Array([217, 217, 217, 255]);
+    unmixWhite(px, 0);
+    expect([...px]).toEqual([0, 0, 0, 38]);
   });
 });

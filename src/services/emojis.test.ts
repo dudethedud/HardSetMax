@@ -122,12 +122,26 @@ describe('EmojiService', () => {
     expect(sent.data[(32 * 64 + 32) * 4 + 3]).toBe(255); // the drawing stays
   });
 
-  it('remove-white leaves GIFs alone and says so', async () => {
-    const gif = Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1');
-    const { service, uploads } = setup({ image: gif });
+  it('remove-white cleans every frame of a GIF', async () => {
+    const { GifWriter, GifReader } = await import('omggif');
+    const buf = Buffer.alloc(20_000);
+    const writer = new GifWriter(buf, 64, 64, { loop: 0 });
+    for (let f = 0; f < 2; f++) {
+      const px = new Array<number>(64 * 64).fill(0); // palette 0 = white
+      for (let y = 24; y < 40; y++) for (let x = 24 + f * 4; x < 40 + f * 4; x++) px[y * 64 + x] = 1; // black square, moving
+      writer.addFrame(0, 0, 64, 64, px, { palette: [0xffffff, 0x000000], delay: 10 });
+    }
+    const gif = buf.subarray(0, writer.end());
+    const { service, uploads } = setup({ image: Buffer.from(gif) });
     const [add] = tokenOf(await service.preview('u1', [upload('wave.gif', { contentType: 'image/gif', animated: true })], { clearWhite: true }));
-    const done = await service.press(add!, 'u1', () => Promise.resolve());
-    expect(uploads[0]).toEqual(gif);
-    expect(done).toContain('`wave`: background kept: only PNG and JPG can be cleaned');
+    expect(await service.press(add!, 'u1', () => Promise.resolve())).toContain('Added 1 of 1');
+    const out = new GifReader(uploads[0]!);
+    expect(out.numFrames()).toBe(2);
+    for (let f = 0; f < 2; f++) {
+      const rgba = new Uint8Array(64 * 64 * 4);
+      out.decodeAndBlitFrameRGBA(f, rgba);
+      expect(rgba[3]).toBe(0); // corner clear
+      expect(rgba[(32 * 64 + 32) * 4 + 3]).toBe(255); // square kept
+    }
   });
 });
