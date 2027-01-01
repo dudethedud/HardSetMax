@@ -1,0 +1,386 @@
+[
+  {
+    "id": "1534396621297549482",
+    "old": "blue_hart",
+    "new": "blue_heart_glow",
+    "result": "renamed"
+  },
+  {
+    "id": "1534396746883662015",
+    "old": "blue_0",
+    "new": "num_0",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397180482293930",
+    "old": "blue_1",
+    "new": "num_1",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397205933199541",
+    "old": "blue_2",
+    "new": "num_2",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397224803373066",
+    "old": "blue_3",
+    "new": "num_3",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397256093138954",
+    "old": "blue_4",
+    "new": "num_4",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397291023044670",
+    "old": "blue_5",
+    "new": "num_5",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397314490302605",
+    "old": "blue_6",
+    "new": "num_6",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397351056113786",
+    "old": "blue_7",
+    "new": "num_7",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397379787096125",
+    "old": "blue_8",
+    "new": "num_8",
+    "result": "renamed"
+  },
+  {
+    "id": "1534397400318218390",
+    "old": "blue_9",
+    "new": "num_9",
+    "result": "renamed"
+  },
+  {
+    "id": "1535100594392530964",
+    "old": "tagheartpink",
+    "new": "heart_pink",
+    "result": "renamed"
+  },
+  {
+    "id": "1535100611794567288",
+    "old": "tagheartred",
+    "new": "heart_red",
+    "result": "renamed"
+  },
+  {
+    "id": "1535100630782316575",
+    "old": "tagheartorange",
+    "new": "heart_orange",
+    "result": "renamed"
+  },
+  {
+    "id": "1535399415831855145",
+    "old": "topbracket",
+    "new": "blue_bracket_top",
+    "result": "renamed"
+  },
+  {
+    "id": "1535399505464401931",
+    "old": "bluebracket",
+    "new": "blue_bracket",
+    "result": "renamed"
+  },
+  {
+    "id": "1540880271019221052",
+    "old": "green_heart",
+    "new": "heart_green",
+    "result": "renamed"
+  },
+  {
+    "id": "1540880322676133918",
+    "old": "purple_heart",
+    "new": "heart_purple",
+    "result": "renamed"
+  },
+  {
+    "id": "1540880404179976232",
+    "old": "grey_heart",
+    "new": "heart_grey",
+    "result": "renamed"
+  },
+  {
+    "id": "1540880450371985458",
+    "old": "lightblue_heart",
+    "new": "heart_lightblue",
+    "result": "renamed"
+  },
+  {
+    "id": "1567226949082947745",
+    "old": "animBlueStar",
+    "new": "blue_star_anim",
+    "result": "renamed"
+  },
+  {
+    "id": "1567226980091433110",
+    "old": "animBlueBow",
+    "new": "blue_bow_anim",
+    "result": "renamed"
+  },
+  {
+    "id": "1567228288114360330",
+    "old": "animBlueHeart",
+    "new": "blue_heart_anim",
+    "result": "renamed"
+  },
+  {
+    "id": "1567329165781368873",
+    "old": "blueAnimWaves",
+    "new": "blue_waves_anim",
+    "result": "renamed"
+  },
+  {
+    "id": "1567329191270027264",
+    "old": "blueAnimHeart",
+    "new": "blue_heart_small_anim",
+    "result": "renamed"
+  },
+  {
+    "id": "1567329224036061264",
+    "old": "blueAnimDizzy",
+    "new": "blue_dizzy_anim",
+    "result": "renamed"
+  },
+  {
+    "id": "1567329267933782066",
+    "old": "blueAnimButterfly",
+    "new": "blue_butterfly_anim",
+    "result": "renamed"
+  },
+  {
+    "id": "1567329295477506119",
+    "old": "blueAnimChain",
+    "new": "blue_chain_anim",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159137020051639",
+    "old": "first",
+    "new": "lvl_01",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159207266254878",
+    "old": "second",
+    "new": "lvl_02",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159239558209597",
+    "old": "third",
+    "new": "lvl_03",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159273657892894",
+    "old": "fourth",
+    "new": "lvl_04",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159307644342282",
+    "old": "fifth",
+    "new": "lvl_05",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159338040205362",
+    "old": "sixth",
+    "new": "lvl_06",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159371296833566",
+    "old": "seventh",
+    "new": "lvl_07",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159401713934426",
+    "old": "eighth",
+    "new": "lvl_08",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159433855148052",
+    "old": "ninth",
+    "new": "lvl_09",
+    "result": "renamed"
+  },
+  {
+    "id": "1574159463622123571",
+    "old": "tenth",
+    "new": "lvl_10",
+    "result": "renamed"
+  },
+  {
+    "id": "1574654844193738794",
+    "old": "femboy",
+    "new": "id_femboy",
+    "result": "renamed"
+  },
+  {
+    "id": "1574661405259599973",
+    "old": "furry",
+    "new": "id_furry",
+    "result": "renamed"
+  },
+  {
+    "id": "1574661465175097405",
+    "old": "pupboy",
+    "new": "id_pupboy",
+    "result": "renamed"
+  },
+  {
+    "id": "1574661524750995466",
+    "old": "pupgirl",
+    "new": "id_pupgirl",
+    "result": "renamed"
+  },
+  {
+    "id": "1574661587547983962",
+    "old": "catboy",
+    "new": "id_catboy",
+    "result": "renamed"
+  },
+  {
+    "id": "1574661643915231282",
+    "old": "catgirl",
+    "new": "id_catgirl",
+    "result": "renamed"
+  },
+  {
+    "id": "1574661701473665024",
+    "old": "bunnyboy",
+    "new": "id_bunnyboy",
+    "result": "renamed"
+  },
+  {
+    "id": "1574661760282140763",
+    "old": "bunnygirl",
+    "new": "id_bunnygirl",
+    "result": "renamed"
+  },
+  {
+    "id": "1574938792312176813",
+    "old": "hehim",
+    "new": "pro_he_him",
+    "result": "renamed"
+  },
+  {
+    "id": "1574938843482689536",
+    "old": "sheher",
+    "new": "pro_she_her",
+    "result": "renamed"
+  },
+  {
+    "id": "1574938885547630754",
+    "old": "theythem",
+    "new": "pro_they_them",
+    "result": "renamed"
+  },
+  {
+    "id": "1574938924277829862",
+    "old": "anyall",
+    "new": "pro_any_all",
+    "result": "renamed"
+  },
+  {
+    "id": "1574938959795195985",
+    "old": "ask",
+    "new": "pro_ask",
+    "result": "renamed"
+  },
+  {
+    "id": "1574938997049000019",
+    "old": "xexim",
+    "new": "pro_xe_xem",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939037993537646",
+    "old": "faefaer",
+    "new": "pro_fae_faer",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939083027775688",
+    "old": "itits",
+    "new": "pro_it_its",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939121191878656",
+    "old": "zezir",
+    "new": "pro_ze_zir",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939155652157571",
+    "old": "puppups",
+    "new": "pro_pup_pups",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939191132029008",
+    "old": "kitkits",
+    "new": "pro_kit_kits",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939226884014260",
+    "old": "na",
+    "new": "reg_na",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939262497849465",
+    "old": "south",
+    "new": "reg_sa",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939344261873674",
+    "old": "eu",
+    "new": "reg_eu",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939380953653359",
+    "old": "as",
+    "new": "reg_as",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939415665709136",
+    "old": "af",
+    "new": "reg_af",
+    "result": "renamed"
+  },
+  {
+    "id": "1574939447563259984",
+    "old": "oc",
+    "new": "reg_oc",
+    "result": "renamed"
+  },
+  {
+    "id": "1585519964088176651",
+    "old": "blue_arrower",
+    "new": "blue_heart_outline_anim",
+    "result": "renamed"
+  }
+]
