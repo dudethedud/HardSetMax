@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { Collection, type Client } from 'discord.js';
+import pino from 'pino';
+import { EmojiService, type EmojiReply, type EmojiSource } from './emojis.js';
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+function setup(opts: { canAdd?: boolean; existing?: { name: string; animated?: boolean }[]; tier?: number; failCreate?: (name: string) => Error | null } = {}) {
+  const emojis = new Collection<string, { name: string; animated: boolean }>();
+  (opts.existing ?? []).forEach((e, i) => emojis.set(String(i), { name: e.name, animated: e.animated ?? false }));
+  const created: string[] = [];
+  const guild = {
+    premiumTier: opts.tier ?? 3,
+    members: { me: { permissions: { has: () => opts.canAdd ?? true } } },
+    emojis: {
+      fetch: () => Promise.resolve(emojis),
+      create: ({ name }: { name: string }) => {
+        const err = opts.failCreate?.(name);
+        if (err) return Promise.reject(err);
+        created.push(name);
+        emojis.set(`new${created.length}`, { name, animated: false });
+        return Promise.resolve({ toString: () => `<:${name}:1>` });
+      },
+    },
+  };
+  const client = { guilds: { fetch: () => Promise.resolve(guild) } } as unknown as Client;
+  let now = 1_000;
+  const fetchImpl = (() => Promise.resolve(new Response(PNG))) as typeof fetch;
+  const service = new EmojiService(client, 'g', pino({ level: 'silent' }), () => now, fetchImpl);
+  return { service, created, advance: (ms: number) => (now += ms) };
+}
+
+const upload = (label: string, extra: Partial<EmojiSource> = {}): EmojiSource => ({
+  label,
+  url: `https://cdn.discordapp.com/attachments/1/2/${label}`,
+  size: 10_000,
+  contentType: 'image/png',
+  animated: false,
+  ...extra,
+});
+
+const tokenOf = (reply: EmojiReply) => reply.components[0]!.components.map((c) => (c.toJSON() as { custom_id: string }).custom_id);
+
+describe('EmojiService', () => {
+  it('names from file names with group prefixes, unique against the server, and adds nothing yet', async () => {
+    const { service, created } = setup({ existing: [{ name: 'heart_mint' }] });
+    const reply = await service.preview('u1', [upload('Mint Heart.png'), upload('boykisser-wave.png'), upload('Mint Heart.png')]);
+    expect(reply.content).toContain('`heart_mint_2` ← Mint Heart.png');
+    expect(reply.content).toContain('`bk_wave` ← boykisser-wave.png');
+    expect(reply.content).toContain('`heart_mint_3` ← Mint Heart.png');
+    expect(created).toEqual([]);
+  });
+
+  it('skips files that are too big, not images, or not on Discord, and respects free slots', async () => {
+    const { service } = setup({ tier: 0, existing: Array.from({ length: 49 }, (_, i) => ({ name: `e${i}` })) });
+    const reply = await service.preview('u1', [
+      upload('big.png', { size: 300 * 1024 }),
+      upload('doc.pdf', { contentType: 'application/pdf' }),
+      upload('x.png', { url: 'https://example.com/x.png' }),
+      upload('one.png'),
+      upload('two.png'),
+    ]);
+    expect(reply.content).toContain('big.png: 300 KB');
+    expect(reply.content).toContain('doc.pdf: not a PNG');
+    expect(reply.content).toContain('x.png: not uploaded to Discord');
+    expect(reply.content).toContain('`one` ← one.png');
+    expect(reply.content).toContain('two.png: no free still emoji slots');
+  });
+
+  it('needs the Create Expressions permission', async () => {
+    const { service } = setup({ canAdd: false });
+    expect((await service.preview('u1', [upload('a.png')])).content).toContain('Create Expressions');
+  });
+
+  it('Add all adds each one; only the same admin can press; a preview is used once', async () => {
+    const { service, created } = setup();
+    const [add] = tokenOf(await service.preview('u1', [upload('snowman.png'), upload('wave.png')]));
+    expect(await service.press(add!, 'u2', async () => {})).toContain('Only the admin who ran');
+    const steps: string[] = [];
+    const done = await service.press(add!, 'u1', (t) => (steps.push(t), Promise.resolve()));
+    expect(created).toEqual(['xmas_snowman', 'wave']);
+    expect(done).toContain('Added 2 of 2');
+    expect(steps).toHaveLength(2);
+    expect(await service.press(add!, 'u1', async () => {})).toContain('expired');
+    expect(created).toHaveLength(2);
+  });
+
+  it('Cancel adds nothing; previews expire', async () => {
+    const { service, created, advance } = setup();
+    const [, cancel] = tokenOf(await service.preview('u1', [upload('a1.png')]));
+    expect(await service.press(cancel!, 'u1', async () => {})).toContain('Nothing was added');
+    const [add] = tokenOf(await service.preview('u1', [upload('a2.png')]));
+    advance(15 * 60_000);
+    expect(await service.press(add!, 'u1', async () => {})).toContain('expired');
+    expect(created).toEqual([]);
+  });
+
+  it('reports a refused emoji and keeps going', async () => {
+    const { service, created } = setup({ failCreate: (n) => (n === 'bad' ? new Error('nope') : null) });
+    const [add] = tokenOf(await service.preview('u1', [upload('bad.png'), upload('good.png')]));
+    const done = await service.press(add!, 'u1', async () => {});
+    expect(created).toEqual(['good']);
+    expect(done).toContain('Added 1 of 2');
+    expect(done).toContain('`bad`: Discord refused it');
+  });
+});

@@ -33,7 +33,7 @@ TypeScript (strict), Node 22+, discord.js v14, Prisma + PostgreSQL (Supabase), V
 src/
   core/        pure rules + tests (colours, access, banner checks)
   discord/     client, commands/, interactions
-  services/    colour menus, donations, Ko-fi webhook server, rep (repping role), staff roles (staff colour roles), bump (DISBOARD bump reminders), check-ins, dm (the check-in DM helper), member list, banner download, gateway-leader, shutdown
+  services/    colour menus, donations, emojis (/emoji add and copy), Ko-fi webhook server, rep (repping role), staff roles (staff colour roles), bump (DISBOARD bump reminders), check-ins, dm (the check-in DM helper), member list, banner download, gateway-leader, shutdown
   db/          prisma client, connection, migrate (applies migrations without the Prisma CLI)
   deploy.ts    entry of the one-file bundle: migrate, then start
   cli/         register-commands

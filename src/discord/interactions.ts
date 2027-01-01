@@ -6,11 +6,12 @@ import { MENU_SELECT_PREFIX } from '../services/colourMenus.js';
 import { DONATE_BUTTON_ID } from '../services/donations.js';
 import { CHECKIN_STOP_ID } from '../services/dm.js';
 import { BUMP_DONE_BUTTON_ID, BUMP_LEFT_SELECT_ID } from '../services/bump.js';
+import { EMOJI_BUTTON_PREFIX } from '../services/emojis.js';
 import { OPTED_OUT_TEXT } from './commands/checkins.js';
 import { COMMANDS_BY_NAME } from './commands/index.js';
 import type { AppContext } from './commands/types.js';
 
-function accessOf(interaction: ChatInputCommandInteraction | AutocompleteInteraction, level: AccessLevel, ctx: AppContext): AccessResult {
+function accessOf(interaction: ChatInputCommandInteraction | AutocompleteInteraction | ButtonInteraction, level: AccessLevel, ctx: AppContext): AccessResult {
   return checkAccess(level, {
     guildId: interaction.guildId,
     expectedGuildId: ctx.env.GUILD_ID,
@@ -67,6 +68,7 @@ async function handleAutocomplete(interaction: AutocompleteInteraction, ctx: App
 /** The donation panel's Donate button (the member's code and the Ko-fi link, privately), "Stop these DMs" in check-in DMs, and "I bumped" on bump reminders. */
 async function handleButton(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
   if (interaction.customId === CHECKIN_STOP_ID) return handleCheckinStop(interaction, ctx);
+  if (interaction.customId.startsWith(EMOJI_BUTTON_PREFIX)) return handleEmojiButton(interaction, ctx);
   if (interaction.customId === BUMP_DONE_BUTTON_ID && interaction.inCachedGuild() && interaction.guildId === ctx.env.GUILD_ID) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
@@ -91,6 +93,24 @@ async function handleButton(interaction: ButtonInteraction, ctx: AppContext): Pr
 }
 
 /** "Stop these DMs" under a check-in DM (works in DMs, and after restarts). */
+/** /emoji's Add all / Cancel: admins only (re-checked here), and only whoever ran the command. */
+async function handleEmojiButton(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
+  const check = accessOf(interaction, 'admin', ctx);
+  if (!check.ok) {
+    await interaction.reply({ content: ACCESS_DENIED[check.reason], flags: MessageFlags.Ephemeral }).catch(() => undefined);
+    return;
+  }
+  await interaction.deferUpdate();
+  try {
+    const progress = async (text: string) => void (await interaction.editReply({ content: text, components: [] }));
+    const text = await ctx.emojis.press(interaction.customId, interaction.user.id, progress);
+    await interaction.editReply({ content: text, components: [], allowedMentions: { parse: [] } });
+  } catch (err) {
+    ctx.log.error({ err }, 'emoji button failed');
+    await interaction.editReply({ content: 'Something went wrong. Check the server’s emoji list before trying again.', components: [] }).catch(() => undefined);
+  }
+}
+
 async function handleCheckinStop(interaction: ButtonInteraction, ctx: AppContext): Promise<void> {
   try {
     await ctx.checkins.setOptOut(interaction.user.id, true, 'button');

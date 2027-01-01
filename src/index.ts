@@ -2,6 +2,7 @@
 // so only one copy is ever connected to Discord.
 import { StaffRoleService } from './services/staffRoles.js';
 import { BumpService } from './services/bump.js';
+import { EmojiService } from './services/emojis.js';
 import { mayStillRep } from './core/rep.js';
 import { DISBOARD_BOT_ID } from './core/bump.js';
 import type { Server } from 'node:http';
@@ -78,7 +79,8 @@ colours.stillReps = (member) => {
 };
 const staffRoles = new StaffRoleService(client, env.GUILD_ID, db, log);
 const bump = new BumpService(client, env.GUILD_ID, db, log);
-const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep, staffRoles, bump };
+const emojis = new EmojiService(client, env.GUILD_ID, log);
+const ctx: AppContext = { env, log, db, client, colours, donations, checkins, rep, staffRoles, bump, emojis };
 
 // Steps run in order: stop taking Ko-fi donations before the database closes.
 let webhook: Server | null = null;
