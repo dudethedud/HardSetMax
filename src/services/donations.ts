@@ -109,20 +109,20 @@ export class DonationService {
   /** The Donate button: the member's code and the Ko-fi link, privately. */
   async donateReply(userId: string): Promise<Pick<MessageCreateOptions, 'content' | 'components'>> {
     const { kofiUrl } = await this.settings();
-    if (!kofiUrl) return { content: this.#emojis('{animBlueHeart|💙} donations aren’t set up yet, ask an admin!') };
+    if (!kofiUrl) return { content: this.#emojis('{blue_heart_anim|💙} donations aren’t set up yet, ask an admin!') };
     const code = await this.codeFor(userId);
     return {
       content: this.#emojis(
         [
-          `{animBlueHeart|💙} thank u for thinking of donating! ✧˚₊`,
-          `{topbracket|╭} your code is **\`${code}\`**`,
-          '{bluebracket|╰} paste it in the **message** box on ko-fi so we know it was u (u get the thank-you + donor role) {sparkle1|✦}',
+          `{blue_heart_anim|💙} thank u for thinking of donating! ✧˚₊`,
+          `{blue_bracket_top|╭} your code is **\`${code}\`**`,
+          '{blue_bracket|╰} paste it in the **message** box on ko-fi so we know it was u (u get the thank-you + donor role) {sparkle1|✦}',
           '-# wanna stay anonymous? leave the code out, or tick "make private" on ko-fi',
         ].join('\n'),
       ),
       components: [
         new ActionRowBuilder<ButtonBuilder>().addComponents(
-          new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(kofiUrl).setLabel('donate on ko-fi').setEmoji(this.#buttonEmoji('animBlueHeart', '💙')),
+          new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(kofiUrl).setLabel('donate on ko-fi').setEmoji(this.#buttonEmoji('blue_heart_anim', '💙')),
         ),
       ],
     };
@@ -319,7 +319,7 @@ export class DonationService {
         await channel
           .send({
             content: this.#emojis(
-              `{animBlueHeart|💙} ${donorLabel(donation)} donated **${formatMoney(donation.amountCents, donation.currency)}** to the **${settings.fundName.toLowerCase()}**! thank u sm ✧˚₊ {animBlueStar|✦}`,
+              `{blue_heart_anim|💙} ${donorLabel(donation)} donated **${formatMoney(donation.amountCents, donation.currency)}** to the **${settings.fundName.toLowerCase()}**! thank u sm ✧˚₊ {blue_star_anim|✦}`,
             ),
             allowedMentions: { users: donation.isPublic && donation.userId ? [donation.userId] : [] },
           })
@@ -353,7 +353,7 @@ export class DonationService {
     // What donating unlocks: the Donor role, then each tier (role mentions show in colour; nobody is pinged).
     const perks = [
       ...(settings.donorRoleId ? [`{blue_flower|🌸} any donation · <@&${settings.donorRoleId}>`] : []),
-      ...tiers.map((t) => `{animBlueStar|⭐} ${formatMoney(t.minCents)}+ · <@&${t.roleId}>`),
+      ...tiers.map((t) => `{blue_star_anim|⭐} ${formatMoney(t.minCents)}+ · <@&${t.roleId}>`),
     ];
     const image = (slot: BannerSlot) => banners.find((b) => b.slot === slot);
     const gallery = (slot: BannerSlot) => {
@@ -364,8 +364,8 @@ export class DonationService {
     const top = topDonors(donations);
     const recent = donations.slice(0, 5).map((d) => `{blue_arrow|➤} ${donorLabel(d)} · ${formatMoney(d.amountCents, d.currency)} · <t:${Math.floor(d.createdAt.getTime() / 1000)}:R>`);
     const raised = settings.goalCents
-      ? `{topbracket|╭} **${formatMoney(total)}** raised of **${formatMoney(settings.goalCents)}**\n{bluebracket|╰} ${progressBar(total, settings.goalCents)} {sparkle1|✦}`
-      : `{topbracket|╭} **${formatMoney(total)}** raised so far\n{bluebracket|╰} thank u for supporting soft hearts {sparkle1|✦}`;
+      ? `{blue_bracket_top|╭} **${formatMoney(total)}** raised of **${formatMoney(settings.goalCents)}**\n{blue_bracket|╰} ${progressBar(total, settings.goalCents)} {sparkle1|✦}`
+      : `{blue_bracket_top|╭} **${formatMoney(total)}** raised so far\n{blue_bracket|╰} thank u for supporting soft hearts {sparkle1|✦}`;
     // Places 1–5 use the server's blue number pills.
     const place = (i: number) => `{${PLACE_EMOJI_NAMES[i]}|${['🥇', '🥈', '🥉', '4.', '5.'][i]}}`;
     const box = new ContainerBuilder().setAccentColor(BLUE);
@@ -373,7 +373,7 @@ export class DonationService {
     const topImage = gallery('top');
     if (topImage) box.addMediaGalleryComponents(topImage);
     box
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(this.#emojis(`## {animBlueHeart|💙} ⁀ ${settings.fundName.toLowerCase()} ⁀ {animBlueHeart|💙}`)))
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(this.#emojis(`## {blue_heart_anim|💙} ⁀ ${settings.fundName.toLowerCase()} ⁀ {blue_heart_anim|💙}`)))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent('-# every donation goes to server giveaways ✧˚₊'))
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(this.#emojis(raised)))
       .addSeparatorComponents(new SeparatorBuilder())
@@ -385,7 +385,7 @@ export class DonationService {
               '{blue_bow|🎀} **top donors**',
               ...(top.length ? top.map((t, i) => `${place(i)} ${t.label} · ${formatMoney(t.cents)}`) : ['-# be the first! ✧']),
               '',
-              '{blueAnimButterfly|🦋} **recent**',
+              '{blue_butterfly_anim|🦋} **recent**',
               ...(recent.length ? recent : ['-# no donations yet ✧']),
             ].join('\n'),
           ),
@@ -394,7 +394,7 @@ export class DonationService {
       .addSeparatorComponents(new SeparatorBuilder())
       .addActionRowComponents(
         new ActionRowBuilder<ButtonBuilder>().addComponents(
-          new ButtonBuilder().setCustomId(DONATE_BUTTON_ID).setLabel('donate').setEmoji(this.#buttonEmoji('animBlueHeart', '💙')).setStyle(ButtonStyle.Primary),
+          new ButtonBuilder().setCustomId(DONATE_BUTTON_ID).setLabel('donate').setEmoji(this.#buttonEmoji('blue_heart_anim', '💙')).setStyle(ButtonStyle.Primary),
         ),
       );
     const bottomImage = gallery('bottom');
