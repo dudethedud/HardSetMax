@@ -54,8 +54,8 @@ describe.skipIf(!url)('donations', () => {
     };
     const roles = new Collection<string, Role>();
     const emojis = new Collection([
-      ['700000000000000001', { id: '700000000000000001', name: 'animBlueHeart', animated: true, available: true, toString: () => '<a:animBlueHeart:700000000000000001>' }],
-      ['700000000000000002', { id: '700000000000000002', name: 'first', animated: false, available: true, toString: () => '<:first:700000000000000002>' }],
+      ['700000000000000001', { id: '700000000000000001', name: 'blue_heart_anim', animated: true, available: true, toString: () => '<a:blue_heart_anim:700000000000000001>' }],
+      ['700000000000000002', { id: '700000000000000002', name: 'lvl_01', animated: false, available: true, toString: () => '<:lvl_01:700000000000000002>' }],
     ]);
     const guild = { id: GUILD, emojis: { cache: emojis }, roles: { cache: roles }, members: { me: { roles: { highest: { position: 50 } } }, fetch: (id: string) => (id === ALICE ? Promise.resolve(alice) : Promise.reject(new Error('Unknown Member'))) } };
     const client = { guilds: { cache: new Map([[GUILD, guild]]) }, channels: { fetch: (id: string) => Promise.resolve(channel(id)) } } as unknown as Client;
@@ -90,7 +90,7 @@ describe.skipIf(!url)('donations', () => {
 
     expect(await t.service.handleKofi(kofi({ message: `yay ${code.toLowerCase()}` }), TOKEN)).toBe(200);
     const thanks = t.sent.find((s) => s.channelId === PANEL && typeof s.opts['content'] === 'string')!;
-    expect(thanks.opts).toMatchObject({ content: `<a:animBlueHeart:700000000000000001> <@${ALICE}> donated **$5.00** to the **giveaway fund**! thank u sm ✧˚₊ ✦`, allowedMentions: { users: [ALICE] } });
+    expect(thanks.opts).toMatchObject({ content: `<a:blue_heart_anim:700000000000000001> <@${ALICE}> donated **$5.00** to the **giveaway fund**! thank u sm ✧˚₊ ✦`, allowedMentions: { users: [ALICE] } });
     expect(t.aliceRoles.has(DONOR_ROLE)).toBe(true);
     const log = t.sent.find((s) => s.channelId === LOG)!;
     expect(embedOf(log.opts)).toMatchObject({ title: '💙 Donation' });
@@ -110,7 +110,7 @@ describe.skipIf(!url)('donations', () => {
     expect(await db.donation.count()).toBe(0);
     expect(await t.service.handleKofi(kofi({ message_id: 'k2', is_public: false, from_name: 'Secret Sam' }), TOKEN)).toBe(200);
     const thanks = t.sent.find((s) => typeof s.opts['content'] === 'string' && String(s.opts['content']).includes('donated'))!;
-    expect(thanks.opts).toMatchObject({ content: '<a:animBlueHeart:700000000000000001> Someone donated **$5.00** to the **giveaway fund**! thank u sm ✧˚₊ ✦', allowedMentions: { users: [] } });
+    expect(thanks.opts).toMatchObject({ content: '<a:blue_heart_anim:700000000000000001> Someone donated **$5.00** to the **giveaway fund**! thank u sm ✧˚₊ ✦', allowedMentions: { users: [] } });
     expect(JSON.stringify(t.sent)).not.toContain('Secret Sam');
   });
 
@@ -124,7 +124,7 @@ describe.skipIf(!url)('donations', () => {
     expect(panel).toContain('**$8.00** raised of **$20.00**');
     expect(panel).toContain('▰▰▰▰▱▱▱▱▱▱ 40%');
     // Place 1 uses the server's `first` badge; place 2 falls back (no `second` in this fake server).
-    expect(panel).toContain(`<:first:700000000000000002> <@${ALICE}> · $5.00`);
+    expect(panel).toContain(`<:lvl_01:700000000000000002> <@${ALICE}> · $5.00`);
     expect(panel).toContain('🥈 **Bubbles** · $3.00');
     const list = await t.service.list();
     expect(list).toMatch(/\$8\.00 from 2 donation/);
