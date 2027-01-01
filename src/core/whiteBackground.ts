@@ -11,16 +11,15 @@ const FRINGE_MIN = 180;
 
 /** Gaps in an outline up to about twice this many pixels wide count as closed. */
 export function gapSize(width: number, height: number): number {
-  return Math.max(2, Math.round(Math.min(width, height) / 48));
+  return Math.max(3, Math.round(Math.min(width, height) / 32));
 }
 
 /** Clears the white background in place; returns how many pixels became transparent. */
-export function removeWhiteBackground(rgba: Uint8Array, width: number, height: number): number {
+export function removeWhiteBackground(rgba: Uint8Array, width: number, height: number, gap = gapSize(width, height)): number {
   const total = width * height;
   if (rgba.length < total * 4) throw new Error('pixel data too short');
   const isWhite = (p: number) => rgba[p * 4 + 3]! > 0 && rgba[p * 4]! >= WHITE_MIN && rgba[p * 4 + 1]! >= WHITE_MIN && rgba[p * 4 + 2]! >= WHITE_MIN;
   const isInk = (p: number) => rgba[p * 4 + 3]! > 0 && !isWhite(p);
-  const gap = gapSize(width, height);
 
   // 1. Pixels near the drawing's lines block the fill, so it can't slip through small gaps.
   const near = new Uint8Array(total);

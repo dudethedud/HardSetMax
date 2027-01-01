@@ -36,8 +36,9 @@ describe('removeWhiteBackground', () => {
   });
 
   it('does not leak inside through a small gap in the outline', () => {
-    expect(gapSize(96, 96)).toBe(2);
-    const img = outlined({ gapPx: 3 });
+    expect(gapSize(96, 96)).toBe(3);
+    expect(gapSize(256, 256)).toBe(8);
+    const img = outlined({ gapPx: 5 });
     removeWhiteBackground(img.rgba, img.size, img.size);
     expect(img.alpha(0, 0)).toBe(0);
     expect(img.alpha(48, 48)).toBe(255);
