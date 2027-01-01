@@ -1,6 +1,7 @@
 // /emoji add and /emoji copy (docs/SPEC.md §15): admins add several server emojis at
 // once. Carter names each one from its file name (or its old name when copied) with
-// the server's group prefixes (core/emojiNames.ts), shows the names first, and adds
+// the server's group prefixes (core/emojiNames.ts), can remove white backgrounds
+// (core/whiteBackground.ts), shows the names first, and adds
 // nothing until the admin presses "Add all". It only ever adds emojis: it never
 // renames or deletes one.
 //
@@ -11,6 +12,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError, Permissi
 import { imageExtension, isDiscordCdnUrl } from '../core/banner.js';
 import { EMOJI_MAX_BYTES, emojiSlots, suggestEmojiName } from '../core/emojiNames.js';
 import type { Logger } from '../logger.js';
+import { clearWhiteBackground } from './emojiImage.js';
 
 export const EMOJI_BUTTON_PREFIX = 'emoji:';
 const ADD = 'emoji:add:';
@@ -36,6 +38,7 @@ interface Planned extends EmojiSource {
 
 interface Preview {
   userId: string;
+  clearWhite: boolean;
   items: Planned[];
   expires: number;
 }
@@ -57,7 +60,8 @@ export class EmojiService {
   ) {}
 
   /** Names every image and shows them with Add all / Cancel. Adds nothing. */
-  async preview(userId: string, sources: EmojiSource[]): Promise<EmojiReply> {
+  async preview(userId: string, sources: EmojiSource[], opts: { clearWhite?: boolean } = {}): Promise<EmojiReply> {
+    const clearWhite = opts.clearWhite ?? false;
     const guild = await this.client.guilds.fetch(this.guildId);
     const problem = this.#cantAdd(guild);
     if (problem) return { content: problem, components: [] };
@@ -90,10 +94,11 @@ export class EmojiService {
     this.#sweep();
     if (items.length === 0) return { content: `Nothing to add.\n${skipped.map((s) => `- ${s}`).join('\n')}`, components: [] };
     const token = randomUUID();
-    this.#previews.set(token, { userId, items, expires: this.now() + PREVIEW_TTL_MS });
+    this.#previews.set(token, { userId, clearWhite, items, expires: this.now() + PREVIEW_TTL_MS });
     const lines = items.map((i) => `- \`${i.name}\` ← ${i.label}${i.animated ? ' (animated)' : ''}`);
     const content = [
       `**${items.length} emoji${items.length === 1 ? '' : 's'} to add.** Nothing is added until you press **Add all**.`,
+      ...(clearWhite ? ['🧽 White backgrounds will be removed (still PNG and JPG images; GIFs stay as they are).'] : []),
       ...lines,
       ...(skipped.length ? ['', '**Skipped:**', ...skipped.map((s) => `- ${s}`)] : []),
       '',
@@ -124,10 +129,12 @@ export class EmojiService {
     if (problem) return problem;
     const added: string[] = [];
     const failed: string[] = [];
+    const notes: string[] = [];
     for (const [i, item] of preview.items.entries()) {
       await progress(`Adding ${i + 1} of ${preview.items.length}: \`${item.name}\`…`).catch(() => undefined);
-      const result = await this.#addOne(guild, item, userId);
+      const result = await this.#addOne(guild, item, userId, preview.clearWhite);
       (result.ok ? added : failed).push(result.text);
+      if (result.ok && result.note) notes.push(`\`${item.name}\`: ${result.note}`);
       if (!result.ok && result.stop) {
         failed.push(...preview.items.slice(i + 1).map((rest) => `\`${rest.name}\`: not tried (${result.stop})`));
         break;
@@ -138,22 +145,24 @@ export class EmojiService {
       `**Added ${added.length} of ${preview.items.length}.**`,
       ...(added.length ? [added.join(' ')] : []),
       ...(failed.length ? ['', '**Not added:**', ...failed.map((f) => `- ${f}`)] : []),
+      ...(notes.length ? ['', '**Background:**', ...notes.map((n) => `- ${n}`)] : []),
     ]
       .join('\n')
       .slice(0, 2000);
   }
 
-  async #addOne(guild: Guild, item: Planned, userId: string): Promise<{ ok: true; text: string } | { ok: false; text: string; stop?: string }> {
-    const data = await this.#download(item.url);
-    if (!data) return { ok: false, text: `\`${item.name}\`: couldn't download it, or it's over 256 KB` };
-    if (!imageExtension(data)) return { ok: false, text: `\`${item.name}\`: not a PNG, JPG, GIF or WebP image` };
+  async #addOne(guild: Guild, item: Planned, userId: string, clearWhite: boolean): Promise<{ ok: true; text: string; note: string | null } | { ok: false; text: string; stop?: string }> {
+    const downloaded = await this.#download(item.url);
+    if (!downloaded) return { ok: false, text: `\`${item.name}\`: couldn't download it, or it's over 256 KB` };
+    if (!imageExtension(downloaded)) return { ok: false, text: `\`${item.name}\`: not a PNG, JPG, GIF or WebP image` };
+    const { data, note } = clearWhite ? clearWhiteBackground(downloaded) : { data: downloaded, note: null };
     // Someone may have added an emoji with this name since the preview.
     const current = await guild.emojis.fetch();
     const clash = current.some((e) => e.name?.toLowerCase() === item.name.toLowerCase());
     const name = clash ? suggestEmojiName(item.name, current.map((e) => e.name ?? '')) : item.name;
     try {
       const emoji = await guild.emojis.create({ attachment: data, name, reason: `/emoji by ${userId}` });
-      return { ok: true, text: emoji.toString() };
+      return { ok: true, text: emoji.toString(), note };
     } catch (err) {
       const code = err instanceof DiscordAPIError ? err.code : null;
       this.log.warn({ err, name }, 'emoji add failed');

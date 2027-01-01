@@ -1,23 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { Collection, type Client } from 'discord.js';
 import pino from 'pino';
+import { PNG } from 'pngjs';
 import { EmojiService, type EmojiReply, type EmojiSource } from './emojis.js';
 
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const TINY_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
-function setup(opts: { canAdd?: boolean; existing?: { name: string; animated?: boolean }[]; tier?: number; failCreate?: (name: string) => Error | null } = {}) {
+function setup(opts: { canAdd?: boolean; existing?: { name: string; animated?: boolean }[]; tier?: number; failCreate?: (name: string) => Error | null; image?: Buffer } = {}) {
   const emojis = new Collection<string, { name: string; animated: boolean }>();
   (opts.existing ?? []).forEach((e, i) => emojis.set(String(i), { name: e.name, animated: e.animated ?? false }));
   const created: string[] = [];
+  const uploads: Buffer[] = [];
   const guild = {
     premiumTier: opts.tier ?? 3,
     members: { me: { permissions: { has: () => opts.canAdd ?? true } } },
     emojis: {
       fetch: () => Promise.resolve(emojis),
-      create: ({ name }: { name: string }) => {
+      create: ({ name, attachment }: { name: string; attachment: Buffer }) => {
         const err = opts.failCreate?.(name);
         if (err) return Promise.reject(err);
         created.push(name);
+        uploads.push(attachment);
         emojis.set(`new${created.length}`, { name, animated: false });
         return Promise.resolve({ toString: () => `<:${name}:1>` });
       },
@@ -25,9 +28,9 @@ function setup(opts: { canAdd?: boolean; existing?: { name: string; animated?: b
   };
   const client = { guilds: { fetch: () => Promise.resolve(guild) } } as unknown as Client;
   let now = 1_000;
-  const fetchImpl = (() => Promise.resolve(new Response(PNG))) as typeof fetch;
+  const fetchImpl = (() => Promise.resolve(new Response(opts.image ?? TINY_PNG))) as typeof fetch;
   const service = new EmojiService(client, 'g', pino({ level: 'silent' }), () => now, fetchImpl);
-  return { service, created, advance: (ms: number) => (now += ms) };
+  return { service, created, uploads, advance: (ms: number) => (now += ms) };
 }
 
 const upload = (label: string, extra: Partial<EmojiSource> = {}): EmojiSource => ({
@@ -102,5 +105,29 @@ describe('EmojiService', () => {
     expect(created).toEqual(['good']);
     expect(done).toContain('Added 1 of 2');
     expect(done).toContain('`bad`: Discord refused it');
+  });
+
+  it('remove-white sends a PNG with the white background cleared', async () => {
+    const png = new PNG({ width: 64, height: 64 });
+    png.data.fill(255);
+    for (let y = 24; y < 40; y++) for (let x = 24; x < 40; x++) png.data.set([0, 0, 0, 255], (y * 64 + x) * 4);
+    const { service, uploads } = setup({ image: PNG.sync.write(png) });
+    const reply = await service.preview('u1', [upload('dot.png')], { clearWhite: true });
+    expect(reply.content).toContain('White backgrounds will be removed');
+    const [add] = tokenOf(reply);
+    const done = await service.press(add!, 'u1', () => Promise.resolve());
+    expect(done).toContain('Added 1 of 1');
+    const sent = PNG.sync.read(uploads[0]!);
+    expect(sent.data[3]).toBe(0); // corner is now clear
+    expect(sent.data[(32 * 64 + 32) * 4 + 3]).toBe(255); // the drawing stays
+  });
+
+  it('remove-white leaves GIFs alone and says so', async () => {
+    const gif = Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1');
+    const { service, uploads } = setup({ image: gif });
+    const [add] = tokenOf(await service.preview('u1', [upload('wave.gif', { contentType: 'image/gif', animated: true })], { clearWhite: true }));
+    const done = await service.press(add!, 'u1', () => Promise.resolve());
+    expect(uploads[0]).toEqual(gif);
+    expect(done).toContain('`wave`: background kept: only PNG and JPG can be cleaned');
   });
 });
