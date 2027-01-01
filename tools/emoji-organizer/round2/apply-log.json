@@ -1,0 +1,566 @@
+[
+  {
+    "id": "1534455829237993502",
+    "old": "emoji_20",
+    "new": "deco_person",
+    "result": "renamed"
+  },
+  {
+    "id": "1535100572498264105",
+    "old": "bottombracket",
+    "new": "deco_bracket_grey",
+    "result": "renamed"
+  },
+  {
+    "id": "1535119754648363139",
+    "old": "emoji_26",
+    "new": "deco_star",
+    "result": "renamed"
+  },
+  {
+    "id": "1535553331970310174",
+    "old": "peak",
+    "new": "anime_peak",
+    "result": "renamed"
+  },
+  {
+    "id": "1537321236785397850",
+    "old": "scared_george",
+    "new": "meme_scared_george",
+    "result": "renamed"
+  },
+  {
+    "id": "1537321588435722270",
+    "old": "monster",
+    "new": "meme_monster",
+    "result": "renamed"
+  },
+  {
+    "id": "1537322838724186142",
+    "old": "tickle",
+    "new": "bk_tickle",
+    "result": "renamed"
+  },
+  {
+    "id": "1537322937340788807",
+    "old": "ufc",
+    "new": "meme_ufc",
+    "result": "renamed"
+  },
+  {
+    "id": "1566879930007158974",
+    "old": "hmph",
+    "new": "furry_dragon_hmph",
+    "result": "renamed"
+  },
+  {
+    "id": "1566879968779305113",
+    "old": "shh",
+    "new": "meme_cat_shh",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880046478659665",
+    "old": "hearts",
+    "new": "bk_hearts",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880084466466827",
+    "old": "reading",
+    "new": "meme_cat_reading",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880136094023730",
+    "old": "blush",
+    "new": "meme_dog_blush",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880168050561074",
+    "old": "kiss",
+    "new": "react_kiss",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880214032715867",
+    "old": "bruh",
+    "new": "meme_dog_bruh",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880250758168717",
+    "old": "bruhh",
+    "new": "react_bruh",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880299021893812",
+    "old": "cry",
+    "new": "react_cry",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880369389736117",
+    "old": "erm",
+    "new": "meme_dog_erm",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880415300718746",
+    "old": "fuck_you",
+    "new": "meme_fuck_you",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880452277567660",
+    "old": "bwaaa",
+    "new": "furry_bwaaa",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880541121187983",
+    "old": "wave",
+    "new": "bk_wave",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880584683487475",
+    "old": "thumbsup",
+    "new": "meme_cat_thumbsup",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880654300291093",
+    "old": "beg",
+    "new": "react_beg",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880717902708829",
+    "old": "grrr",
+    "new": "furry_grrr",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880845166280844",
+    "old": "wha",
+    "new": "furry_wha",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880896148050090",
+    "old": "sideeye",
+    "new": "react_sideeye",
+    "result": "renamed"
+  },
+  {
+    "id": "1566880958848835666",
+    "old": "blush",
+    "new": "react_blush",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881015346233364",
+    "old": "stretch",
+    "new": "furry_stretch",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881069100175391",
+    "old": "wag",
+    "new": "furry_wag",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881113933221958",
+    "old": "smoking_kisser",
+    "new": "bk_smoking",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881169839231037",
+    "old": "boykisser",
+    "new": "bk_boykisser",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881229591023849",
+    "old": "blush_kisser",
+    "new": "bk_blush",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881295810691234",
+    "old": "pipebomb",
+    "new": "bk_pipebomb",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881343244214405",
+    "old": "boykisser",
+    "new": "bk_silly",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881389935337705",
+    "old": "sad",
+    "new": "bk_sad",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881492662231211",
+    "old": "femPeak",
+    "new": "fem_peak",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881540917694494",
+    "old": "femPanic",
+    "new": "fem_panic",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881594315251842",
+    "old": "femHeam",
+    "new": "fem_heam",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881635847114833",
+    "old": "femWHAT",
+    "new": "fem_what",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881715010543797",
+    "old": "femIG",
+    "new": "fem_ig",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881757620477972",
+    "old": "femShoulder",
+    "new": "fem_shoulder",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881803573399753",
+    "old": "femHeart",
+    "new": "fem_heart",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881849018548274",
+    "old": "femRaise",
+    "new": "fem_raise",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881905490788423",
+    "old": "femDrink",
+    "new": "fem_drink",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881950059208886",
+    "old": "femHmph",
+    "new": "fem_hmph",
+    "result": "renamed"
+  },
+  {
+    "id": "1566881997584859237",
+    "old": "femGun",
+    "new": "fem_gun",
+    "result": "renamed"
+  },
+  {
+    "id": "1566882058347872439",
+    "old": "femHMPH",
+    "new": "fem_hmph_angry",
+    "result": "renamed"
+  },
+  {
+    "id": "1566882105160368189",
+    "old": "femCheer",
+    "new": "fem_cheer",
+    "result": "renamed"
+  },
+  {
+    "id": "1566882209498136600",
+    "old": "grrrr_dragon",
+    "new": "furry_dragon_grrr",
+    "result": "renamed"
+  },
+  {
+    "id": "1566882246026338385",
+    "old": "love_dragon",
+    "new": "furry_dragon_love",
+    "result": "renamed"
+  },
+  {
+    "id": "1566882281824456907",
+    "old": "bleppp",
+    "new": "furry_dragon_blep",
+    "result": "renamed"
+  },
+  {
+    "id": "1566882321087471739",
+    "old": "well",
+    "new": "furry_well",
+    "result": "renamed"
+  },
+  {
+    "id": "1566882399046991872",
+    "old": "pat",
+    "new": "furry_pat",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118003780816977",
+    "old": "stare",
+    "new": "anime_stare",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118102586040420",
+    "old": "dizzy_blush",
+    "new": "anime_dizzy_blush",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118153676853298",
+    "old": "cat_pray",
+    "new": "meme_cat_pray",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118191018872894",
+    "old": "HUH",
+    "new": "meme_huh",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118231489585172",
+    "old": "miauu",
+    "new": "meme_cat_miauu",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118292651057263",
+    "old": "BOI",
+    "new": "anime_boi",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118346589937694",
+    "old": "nootnoot",
+    "new": "meme_nootnoot",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118372850466816",
+    "old": "boykisser_swing",
+    "new": "bk_swing",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118400511778816",
+    "old": "boykisser_nuhuh",
+    "new": "bk_nuhuh",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118468782460939",
+    "old": "caught",
+    "new": "bk_caught",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118495877795850",
+    "old": "boykiss",
+    "new": "bk_boykiss",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118530916753480",
+    "old": "atomic_boykisser",
+    "new": "bk_atomic",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118576567558286",
+    "old": "bonk",
+    "new": "bk_bonk",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118615600005282",
+    "old": "BoyKisser_Kiss",
+    "new": "bk_kiss",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118657844908082",
+    "old": "boykisser_lick",
+    "new": "bk_lick",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118746558500996",
+    "old": "boykisser_dance",
+    "new": "bk_dance",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118780951920761",
+    "old": "boykisser_happy",
+    "new": "bk_happy",
+    "result": "renamed"
+  },
+  {
+    "id": "1568118935830798396",
+    "old": "boykisser_soldier",
+    "new": "bk_soldier",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119011970129940",
+    "old": "boykisser_huh",
+    "new": "bk_huh",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119041577459792",
+    "old": "boykisser_drool",
+    "new": "bk_drool",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119070371479704",
+    "old": "boykisser_lurk_peek",
+    "new": "bk_lurk_peek",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119124138401903",
+    "old": "noo",
+    "new": "react_noo",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119164227297372",
+    "old": "awww",
+    "new": "react_awww",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119208095780906",
+    "old": "hm_sus",
+    "new": "react_sus",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119266954453032",
+    "old": "what",
+    "new": "meme_what",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119307630805012",
+    "old": "please",
+    "new": "react_please",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119397699035228",
+    "old": "femboy_happy",
+    "new": "fem_happy",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119455710576652",
+    "old": "blushing",
+    "new": "react_blushing",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119494021218436",
+    "old": "femboy",
+    "new": "fem_rawr",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119523679412226",
+    "old": "Femboy_Thinking",
+    "new": "fem_thinking",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119583963877456",
+    "old": "Furry_ehh",
+    "new": "furry_ehh",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119738326982768",
+    "old": "Furry_Boop",
+    "new": "furry_boop",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119820740993072",
+    "old": "Furry_Yeeet",
+    "new": "furry_yeet",
+    "result": "renamed"
+  },
+  {
+    "id": "1568119966732132475",
+    "old": "dancing_furry",
+    "new": "furry_dancing",
+    "result": "renamed"
+  },
+  {
+    "id": "1568120137775583363",
+    "old": "confused_furry",
+    "new": "furry_confused",
+    "result": "renamed"
+  },
+  {
+    "id": "1568120311679942676",
+    "old": "love_furry",
+    "new": "furry_love",
+    "result": "renamed"
+  },
+  {
+    "id": "1585901705424412702",
+    "old": "reindeer_smoosh",
+    "new": "xmas_reindeer",
+    "result": "renamed"
+  },
+  {
+    "id": "1585901751993638913",
+    "old": "snowball1",
+    "new": "xmas_snowball1",
+    "result": "renamed"
+  },
+  {
+    "id": "1585901781395841026",
+    "old": "snowball2",
+    "new": "xmas_snowball2",
+    "result": "renamed"
+  },
+  {
+    "id": "1585901815155654706",
+    "old": "blanket",
+    "new": "xmas_blanket",
+    "result": "renamed"
+  },
+  {
+    "id": "1587238128123641947",
+    "old": "lickbird",
+    "new": "furry_lickbird",
+    "result": "renamed"
+  }
+]
