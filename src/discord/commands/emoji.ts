@@ -18,13 +18,14 @@ export const emojiCommand = defineCommand({
         for (let i = 1; i <= EMOJI_UPLOADS; i++) {
           s.addAttachmentOption((o) => o.setName(`image${i}`).setDescription(i === 1 ? 'An image (PNG, JPG, GIF or WebP, up to 256 KB)' : 'Another image').setRequired(i === 1));
         }
-        return s;
+        return s.addBooleanOption((o) => o.setName('remove-white').setDescription('Remove white backgrounds (still PNG and JPG images)'));
       })
       .addSubcommand((s) =>
         s
           .setName('copy')
           .setDescription(`Copy up to ${EMOJI_COPIES} emojis from other servers: paste them in`)
-          .addStringOption((o) => o.setName('emojis').setDescription('Paste the emojis here (you need Nitro to paste other servers’ emojis)').setRequired(true)),
+          .addStringOption((o) => o.setName('emojis').setDescription('Paste the emojis here (you need Nitro to paste other servers’ emojis)').setRequired(true))
+          .addBooleanOption((o) => o.setName('remove-white').setDescription('Remove white backgrounds (still emojis only)')),
       ),
   async execute(interaction, ctx) {
     const sub = interaction.options.getSubcommand();
@@ -47,7 +48,7 @@ export const emojiCommand = defineCommand({
         animated: e.animated,
       }));
     }
-    const reply = await ctx.emojis.preview(interaction.user.id, sources);
+    const reply = await ctx.emojis.preview(interaction.user.id, sources, { clearWhite: interaction.options.getBoolean('remove-white') ?? false });
     await interaction.editReply({ content: (reply.content + note).slice(0, 2000), components: reply.components, allowedMentions: { parse: [] } });
   },
 });
